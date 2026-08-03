@@ -19,8 +19,6 @@ import {
     tokenize,
 } from '../src/constraintExpressions.mjs';
 
-/** @import { OptionValue } from '../src/constraintExpressions.mjs' */
-
 suite('tokenizer', () => {
     for (const str of [
         String.raw`"\u19aF\\\/\n\r\"\b\f\n\r\tASDF"`,
@@ -129,6 +127,11 @@ suite('evaluate', () => {
             { THIS: /** @type {number[]} */ ([0, 1]), ASDF: 0, FOO: 1 },
             { '[0,undefined]': [], asdf: true },
             ['THIS', 'ASDF'],
+        ],
+        [
+            '{ [{ "a": 1, "b": 2 }]: 1 } == { [{ "b": 2, "a": 1 }]: 1 }',
+            {},
+            true,
         ],
     ])) {
         test('test ' + str, () => {

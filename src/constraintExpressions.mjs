@@ -985,7 +985,9 @@ function optionValueStringify(val) {
                 return str;
             } else {
                 let str = '{';
-                for (const [key, value] of Object.entries(val)) {
+                for (const [key, value] of Object.entries(val).sort((e1, e2) =>
+                    e1[0] < e2[0] ? -1 : 1
+                )) {
                     if (!Object.hasOwn(val, key)) continue;
                     if (str.length > 1) str += ',';
                     str +=
