@@ -422,8 +422,7 @@ function checkOptionConstraints(
                     relevantVarValues: new Map(
                         [...evalRes.val.relevantIdents].map((name) => [
                             name,
-                            profileToPopulate.optionValues.get(name)?.value ??
-                                fail(),
+                            profileToPopulate.optionValues.get(name)?.value,
                         ])
                     ),
                 },
