@@ -1,0 +1,62 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "required": ["profiles"],
+    "properties": {
+        "profiles": {
+            "type": "object",
+            "patternProperties": {
+                "^[_A-Za-z][_\\-0-9A-Za-z]*$": { "$ref": "#/$defs/Profile" }
+            },
+            "additionalProperties": false
+        }
+    },
+    "$defs": {
+        "Profile": {
+            "type": "object",
+            "properties": {
+                "options": {
+                    "type": "object",
+                    "patternProperties": {
+                        "^[_A-Z][_0-9A-Z]*$": true
+                    },
+                    "additionalProperties": false
+                },
+                "extends": {
+                    "type": "array",
+                    "description": "Array of names of locally declared configs or paths to configs (absolute or relative to the config file) which this config extends. The earliest config has the highest priority.",
+                    "items": {
+                        "errorMessage": "An `extends` item must either be string specifying a profile in the same file or a array with two entries specifying a profile from another path as [path to other config, profile]",
+                        "if": {
+                            "type": "array"
+                        },
+                        "then": {
+                            "prefixItems": [
+                                {
+                                    "description": "Absolute or relative path to config file. Relative paths are resolved relative to the config file their written in.",
+                                    "type": "string"
+                                },
+                                {
+                                    "description": "Name of profile from the other config file.",
+                                    "type": "string"
+                                }
+                            ],
+                            "minItems": 2,
+                            "items": false
+                        },
+                        "else": {
+                            "description": "Name of profile",
+                            "type": "string"
+                        }
+                    }
+                },
+                "mixin": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "If true, no files will be generated for this profile, no constraints will be checked, and no warning will be issued if this profile isn't declared in the config-model.yaml. This can be used for profiles that are purely intended to be extended by other profiles."
+                }
+            },
+            "additionalProperties": false
+        }
+    }
+}

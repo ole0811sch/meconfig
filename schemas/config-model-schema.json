@@ -1,0 +1,194 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "required": ["options", "profiles"],
+    "properties": {
+        "options": {
+            "type": "object",
+            "patternProperties": {
+                "^[_A-Z][_0-9A-Z]*$": {
+                    "type": "object",
+                    "allOf": [
+                        { "$ref": "#/$defs/TypeDefaultProps" },
+                        { "$ref": "#/$defs/TargetTargetsProp" },
+                        { "$ref": "#/$defs/TargetPGImplications" }
+                    ],
+                    "properties": {
+                        "pgType": {
+                            "description": "The postgres type used for the generated constant function returning this option. If this pgType and target(s) are both set, target(s) must include 'pg'",
+                            "type": "string"
+                        },
+                        "description": { "type": "string" },
+                        "optional": { "type": "boolean" },
+                        "require": {
+                            "description": "Specify a constraint",
+                            "type": "string"
+                        }
+                    },
+                    "unevaluatedProperties": false
+                }
+            },
+            "additionalProperties": false
+        },
+        "profiles": {
+            "patternProperties": {
+                "^[_A-Za-z][_\\-0-9A-Za-z]*$": { "$ref": "#/$defs/Profile" }
+            }
+        }
+    },
+    "$defs": {
+        "TypeDefaultProps": {
+            "description": "If the default value is specified, the type can be inferred and thus may be omitted. The exception are numbers, where only for integers the type can be omitted.",
+            "errorMessage": "If the default value is specified, the type can be inferred and thus may be omitted. The exception are numbers, where only for integers the type can be omitted.",
+            "anyOf": [
+                {
+                    "required": ["type"],
+                    "properties": {
+                        "type": { "$ref": "#/$defs/Type" },
+                        "default": true
+                    }
+                },
+                {
+                    "required": ["default"],
+                    "properties": {
+                        "type": { "$ref": "#/$defs/Type" },
+                        "default": {
+                            "anyOf": [
+                                { "not": { "type": "number" } },
+                                { "type": "integer" }
+                            ]
+                        }
+                    }
+                }
+            ]
+        },
+        "SingleType": {
+            "type": "string",
+            "enum": [
+                "array",
+                "boolean",
+                "integer",
+                "null",
+                "number",
+                "object",
+                "string"
+            ]
+        },
+        "Type": {
+            "anyOf": [
+                { "$ref": "#/$defs/SingleType" },
+                {
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/SingleType" },
+                    "uniqueItems": true
+                }
+            ]
+        },
+        "TargetTargetsProp": {
+            "allOf": [
+                {
+                    "errorMessage": "Only one of target or targets may be specified",
+                    "not": {
+                        "required": ["target", "targets"]
+                    }
+                },
+                {
+                    "properties": {
+                        "targets": {
+                            "description": "Defaults to [\"api\"], unless pgType is specified, then to [\"pg\", \"api\"]",
+                            "type": "array",
+                            "items": { "$ref": "#/$defs/Target" }
+                        },
+                        "target": {
+                            "allOf": [
+                                {
+                                    "description": "Defaults to \"api\", unless pgType is specified, then to [\"pg\", \"api\"]"
+                                },
+                                { "$ref": "#/$defs/Target" }
+                            ]
+                        }
+                    }
+                }
+            ]
+        },
+        "Target": {
+            "type": "string",
+            "enum": ["pg", "compose", "api", "api-secret"]
+        },
+        "TargetIncludesPG": {
+            "anyOf": [
+                {
+                    "required": ["target"],
+                    "properties": {
+                        "target": { "const": "pg" }
+                    }
+                },
+                {
+                    "required": ["targets"],
+                    "properties": {
+                        "targets": {
+                            "not": {
+                                "__comment": "Don't include 'type: array' so that if targets isn't an array, TargetIncludesPG evaluates to false",
+                                "items": {
+                                    "not": {
+                                        "const": "pg"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "TargetUnsetOrIncludesPG": {
+            "anyOf": [
+                {
+                    "not": {
+                        "anyOf": [
+                            { "required": ["target"] },
+                            { "required": ["targets"] }
+                        ]
+                    }
+                },
+                { "$ref": "#/$defs/TargetIncludesPG" }
+            ]
+        },
+        "TargetPGImplications": {
+            "allOf": [
+                {
+                    "errorMessage": "If `pg` is specified as a target, then `pgType` must be set",
+                    "if": {
+                        "$ref": "#/$defs/TargetIncludesPG"
+                    },
+                    "then": {
+                        "required": ["pgType"]
+                    }
+                },
+                {
+                    "errorMessage": "If `pgType` and `target(s)` are both set, then `target` must include `pg`",
+                    "if": {
+                        "required": ["pgType"]
+                    },
+                    "then": {
+                        "$ref": "#/$defs/TargetUnsetOrIncludesPG"
+                    }
+                }
+            ]
+        },
+        "Profile": {
+            "type": ["object", "null"],
+            "properties": {
+                "restrictTargetsTo": {
+                    "description": "Compile this profile only to certain targets. Defaults to all targets.",
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/Target" }
+                },
+                "require": {
+                    "type": "string",
+                    "description": "Condition that needs to be fulfilled"
+                }
+            },
+            "additionalProperties": false
+        }
+    }
+}

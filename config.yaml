@@ -1,0 +1,14 @@
+$schema: ./schemas/config-schema.json
+profiles:
+  mixin:
+    mixin: true
+    options:
+      FOO: 0
+  quux:
+    extends: [mixin]
+    options:
+      BAR: {}
+  baz:
+    extends: [quux]
+
+  

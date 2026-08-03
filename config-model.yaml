@@ -1,0 +1,12 @@
+$schema: ./schemas/config-model-schema.json
+options:
+  FOO:
+    default: 1
+  BAR:
+    default:
+      error: 1
+      warn: 0.8
+profiles:
+  baz:
+  quux:
+    require: ~ => baz
