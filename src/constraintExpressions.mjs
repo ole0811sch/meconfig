@@ -4,12 +4,13 @@ import { fail } from 'assert/strict';
 import { isDeepStrictEqual } from 'util';
 import results from 'ts-results';
 const { Err, Ok } = results;
-import { assertNever, indent } from './utils.mjs';
+import { assertNever, deepRecursionRunner, indent } from './utils.mjs';
 import { Some, None } from 'ts-results/option.js';
 
 /**
  * @import { Result, Err, Ok } from 'ts-results'
  * @import { Option as TSOption } from 'ts-results'
+ * @import { Frame } from './utils.mjs'
  */
 
 /**
@@ -960,10 +961,11 @@ function resultFromOptional(err, val) {
 }
 
 /**
+ * Deterministic, even for differing insertion orders on object
  * @param {OptionValue} val
- * @returns {string}
+ * @returns {Frame<string>}
  */
-function optionValueStringify(val) {
+export function* optionValueStringify(val) {
     switch (typeof val) {
         case 'string':
         case 'number':
@@ -979,7 +981,7 @@ function optionValueStringify(val) {
                 let str = '[';
                 for (const entry of val) {
                     if (str.length > 1) str += ',';
-                    str += optionValueStringify(entry);
+                    str += yield optionValueStringify(entry);
                 }
                 str += ']';
                 return str;
@@ -991,7 +993,9 @@ function optionValueStringify(val) {
                     if (!Object.hasOwn(val, key)) continue;
                     if (str.length > 1) str += ',';
                     str +=
-                        JSON.stringify(key) + ':' + optionValueStringify(value);
+                        JSON.stringify(key) +
+                        ':' +
+                        (yield optionValueStringify(value));
                 }
                 str += '}';
                 return str;
@@ -1167,7 +1171,7 @@ export function evalNode(rootNode, vars, varName) {
                         key = 'undefined';
                         break;
                     case 'object':
-                        key = optionValueStringify(rawKey);
+                        key = deepRecursionRunner(optionValueStringify(rawKey));
                         break;
                     default:
                         assertNever(rawKey);

@@ -7,7 +7,7 @@ const { Err, Ok } = results;
  * @import { LineCounter } from 'yaml'
  * @import { Result } from 'ts-results'
  * @import { ValidationError } from '@exodus/schemasafe'
- * @import { OptionValue } from './constraintExpressions.mjs'
+ * @import { OptionValue, OptionValueArr } from './constraintExpressions.mjs'
  */
 
 /** @typedef {[file: string, offset: number, LineCounter]} Location */
@@ -368,4 +368,38 @@ export function expandOnJsonSchemaError(schema, err) {
         }
     }
     return { err: basic };
+}
+
+/**
+ * @template T
+ * @template [TRet=T]
+ * @typedef {Iterator<Frame<T, T>, TRet, T>} Frame
+ */
+
+/**
+ * @template T
+ * @template {T} [TRet=T]
+ * @param {Frame<T, TRet>} frame
+ * @returns {TRet}
+ */
+export function deepRecursionRunner(frame) {
+    /** @type {Frame<T>[]} */
+    const stack = [frame];
+    /** @type {results.Option<T>} */
+    let returning = results.None;
+    let top;
+    while ((top = stack.at(-1))) {
+        /** @type {IteratorResult<Frame<T>, T>} */
+        const yielded = returning.none ? top.next() : top.next(returning.val);
+        if (yielded.done) {
+            stack.pop();
+            returning = results.Some(yielded.value);
+        } else {
+            stack.push(yielded.value);
+        }
+    }
+    // this is safe: we only pop when we also set returning
+    assert(returning.some);
+    // this is safe: stack[0] was `frame`, which returns TRet
+    return /**@type {TRet}*/ (returning.val);
 }

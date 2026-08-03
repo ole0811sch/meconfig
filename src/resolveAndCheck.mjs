@@ -467,9 +467,7 @@ function relevantVarsHint(relevantVars, varVals) {
         }
         const val = varVals.get(ident);
         assert(val);
-        otherOptions += `${ident} = ${inspect(val.value, {
-            sorted: true,
-        })}`;
+        otherOptions += `${ident} = ${inspect(val.value, { sorted: true })}`;
     }
     if (otherOptions) {
         otherOptions =
