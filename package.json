@@ -6,7 +6,9 @@
     "scripts": {
         "test": "node --experimental-test-module-mocks --test"
     },
-    "engineStrict": true,
+    "engines": {
+        "node": ">=v23.5.0 || >=v22.13.0 || >=v20.19.0"
+    },
     "author": "",
     "module": "commonjs",
     "license": "ISC",
