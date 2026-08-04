@@ -273,7 +273,7 @@ function parseArgv() {
             }
         }
         if (positionals.length < 1) {
-            positionals.push(process.argv[i]);
+            options.configPath = process.argv[i];
         } else {
             return Err(Error('At most one positional arguments is permitted'));
         }
