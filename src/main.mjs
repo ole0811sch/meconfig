@@ -271,7 +271,7 @@ export async function mainCLI() {
         }
     }
     const [res, warnings] = await main(optionsRes.val);
-    let printed = false;
+    let printed;
     let printedNoFilesNotice = false;
     /** @type {number} */
     let exitCode;

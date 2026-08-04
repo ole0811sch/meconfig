@@ -257,6 +257,7 @@ profiles:
   p1:
   p2:
     require: ~ => p1
+targets: {}
 `;
         /** @type {Warning[]} */
         const warnings = [];
@@ -451,6 +452,7 @@ options:
     default: 1
     require: P1 == P1
 profiles: {}
+targets: {}
 `,
             });
             mockFS(fs);
@@ -476,6 +478,7 @@ options: {}
 profiles:
   p1:
     require: p2
+targets: {}
 `,
             });
             mockFS(fs);
@@ -500,6 +503,7 @@ options: {}
 profiles:
   p1:
     require: "false"
+targets: {}
 `,
             });
             mockFS(fs);

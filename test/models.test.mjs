@@ -1,11 +1,23 @@
-import { suite, test } from 'node:test';
+import { suite, test, beforeEach, afterEach } from 'node:test';
 import { readModel, Option } from '../src//models.mjs';
 import assert, { fail } from 'assert/strict';
 import { NodeLit, NodeNeq, NodeThis } from '../src/constraintExpressions.mjs';
+import { arrayUnwrap, o2m, ValueError, Warning } from '../src/utils.mjs';
 
 assert(assert.partialDeepStrictEqual, 'Use node >= v22.13.0');
 
 suite('read model', () => {
+    /** @type {Warning[]} */
+    const warnings = [];
+    beforeEach(() => {
+        warnings.splice(0);
+    });
+    afterEach(() => {
+        for (const warning of warnings) {
+            throw warning;
+        }
+    });
+
     test('basic case', async () => {
         const modelStr = `\
 $schema: "./scripts/meconfig/config-model-schema.json"
@@ -40,6 +52,17 @@ profiles:
   p2:
     restrictTargetsTo: [api]
   p3:
+targets:
+  api:
+    kind: dotenv
+    isDefault: true
+  compose:
+    kind: compose-dotenv
+    isDefault: true
+  api-secrets:
+    kind: compose-dotenv
+  pg:
+    kind: postgres
 `;
         const { model, lineCounter } = (
             await readModel(modelStr, true)
@@ -53,13 +76,28 @@ profiles:
             P3.requirement?.stringify() ===
                 new NodeNeq(new NodeThis(0), new NodeLit('', 0), 0).stringify()
         );
+        const targets = /**@type {const}*/ ({
+            api: { kind: 'dotenv', isDefault: true, name: 'api' },
+            compose: {
+                kind: 'compose-dotenv',
+                isDefault: true,
+                name: 'compose',
+            },
+            'api-secrets': {
+                kind: 'compose-dotenv',
+                name: 'api-secrets',
+                isDefault: false,
+            },
+            pg: { kind: 'postgres', name: 'pg', isDefault: false },
+        });
+
         const expectedOptions = new Map(
             /** @type {[string, Option][]} */ ([
                 [
                     'P1',
                     new Option({
                         types: ['number'],
-                        targets: ['compose', 'api'],
+                        targets: [targets.api, targets.compose],
                         description: 'DDD',
                         optional: true,
                     }),
@@ -69,14 +107,14 @@ profiles:
                     new Option({
                         types: ['integer'],
                         dfault: 1,
-                        targets: ['compose'],
+                        targets: [targets.compose],
                     }),
                 ],
                 [
                     'P3',
                     new Option({
                         types: ['null', 'string'],
-                        targets: ['api'],
+                        targets: [targets.api, targets.compose],
                         requirement: P3.requirement,
                         reqLc: P3.reqLc ?? fail(),
                         requireNode: P3.requireNode,
@@ -86,7 +124,7 @@ profiles:
                     'P4',
                     new Option({
                         types: ['object'],
-                        targets: ['api'],
+                        targets: [targets.api, targets.compose],
                         dfault: { fatal: 1, error: 1, warn: 0.8 },
                     }),
                 ],
@@ -94,7 +132,7 @@ profiles:
                     'P5',
                     new Option({
                         types: ['string'],
-                        targets: ['api', 'pg'],
+                        targets: [targets.api, targets.compose, targets.pg],
                         pgType: 'text',
                     }),
                 ],
@@ -102,7 +140,7 @@ profiles:
                     'P6',
                     new Option({
                         types: ['string'],
-                        targets: ['compose', 'pg'],
+                        targets: [targets.compose, targets.pg],
                         pgType: 'text',
                     }),
                 ],
@@ -110,11 +148,12 @@ profiles:
         );
         for (const options of [model.options, expectedOptions]) {
             for (const val of options.values()) {
-                val.targets.sort();
+                val.targets.sort((a, b) => (a.name < b.name ? -1 : 1));
                 val.types.sort();
             }
         }
         assert.partialDeepStrictEqual(model.options, expectedOptions);
+        assert.deepStrictEqual(model.targets, new Map(Object.entries(targets)));
 
         const p1 = model.profiles.get('p1') ?? fail();
         const p2 = model.profiles.get('p2') ?? fail();
@@ -122,7 +161,7 @@ profiles:
         assert.equal(p1.requirement?.expression.typ, 'Impl');
         assert(p1.restrictTargetsTo === undefined);
         assert.equal(p2.requirement, undefined);
-        assert.deepStrictEqual(p2.restrictTargetsTo, ['api']);
+        assert.deepStrictEqual(p2.restrictTargetsTo, [targets.api]);
         assert.equal(p3.requirement, undefined);
         assert.equal(p3.restrictTargetsTo, undefined);
     });
@@ -133,6 +172,10 @@ options:
   P1:
     targets: [pg]
     type: string
+targets:
+  api:
+    kind: postgres
+
 `;
         assert.partialDeepStrictEqual((await readModel(modelStr, true))[0], {
             err: true,
@@ -143,6 +186,9 @@ options:
     targets: [api]
     type: string
     pgType: text
+targets:
+  api:
+    kind: dotenv
 `;
         assert.partialDeepStrictEqual((await readModel(modelStr2, true))[0], {
             err: true,
@@ -154,6 +200,7 @@ options:
   P1:
     type: string
     default: 1
+targets: {}
 `;
         assert.partialDeepStrictEqual((await readModel(modelStr, true))[0], {
             err: true,
@@ -164,6 +211,7 @@ options:
 options:
   P1:
     default: 0.5
+targets: {}
 `;
         assert.partialDeepStrictEqual((await readModel(modelStr, true))[0], {
             err: true,
@@ -175,6 +223,7 @@ options:
   P1:
     type: string
     require: &&
+targets: {}
 `;
         assert.partialDeepStrictEqual((await readModel(modelStr, true))[0], {
             err: true,
@@ -187,9 +236,165 @@ profiles:
   P1:
     type: string
     require: &&
+targets: {}
 `;
         assert.partialDeepStrictEqual((await readModel(modelStr, true))[0], {
             err: true,
+        });
+    });
+
+    test('invalid target in option', async () => {
+        const modelStr = `\
+options:
+  O1:
+    type: number
+    targets: [api, nonex]
+profiles: {}
+targets:
+  api:
+    kind: dotenv
+`;
+        const modelRes = (await readModel(modelStr, true))[0];
+        assert(modelRes.err);
+        const error = arrayUnwrap(modelRes.val);
+        assert(error instanceof ValueError, error);
+        assert.equal(error.value, 'option-invalid-target');
+    });
+
+    test('invalid target in profile', async () => {
+        const modelStr = `\
+options: {}
+profiles:
+  P1:
+    restrictTargetsTo: [nonex]
+targets:
+  api:
+    kind: dotenv
+`;
+        const modelRes = (await readModel(modelStr, true))[0];
+        assert(modelRes.err);
+        const error = arrayUnwrap(modelRes.val);
+        assert(error instanceof ValueError);
+        assert.equal(error.value, 'profile-invalid-target');
+    });
+
+    suite('postgres target handling', () => {
+        suite('behavior when an options target is not set', () => {
+            test('No postgres target defined', async () => {
+                const [resolved, warning] = await readModel(
+                    JSON.stringify({
+                        options: {
+                            O1: {
+                                type: 'string',
+                                pgType: 'text',
+                            },
+                        },
+                        profiles: {},
+                        targets: {},
+                    }),
+                    true
+                );
+                assert(!warning);
+                assert(resolved.err);
+                const error = arrayUnwrap(resolved.val);
+                assert(error instanceof ValueError);
+                assert.equal(error.value, 'option-cant-infer-postgres-target');
+            });
+            test('Unique postgres target defined', async () => {
+                const [resolved, warning] = await readModel(
+                    JSON.stringify({
+                        options: {
+                            O1: {
+                                type: 'string',
+                                pgType: 'text',
+                            },
+                        },
+                        profiles: {},
+                        targets: {
+                            pg: {
+                                kind: 'postgres',
+                            },
+                        },
+                    }),
+                    true
+                );
+                assert(!warning);
+                assert(resolved.ok);
+                assert.deepStrictEqual(
+                    resolved.val.model.options.get('O1')?.targets,
+                    [{ name: 'pg', kind: 'postgres', isDefault: false }]
+                );
+            });
+            test('Multiple postgres targets defined', async () => {
+                const [resolved, warning] = await readModel(
+                    JSON.stringify({
+                        options: {
+                            O1: {
+                                type: 'string',
+                                pgType: 'text',
+                            },
+                        },
+                        profiles: {},
+                        targets: {
+                            pg: {
+                                kind: 'postgres',
+                            },
+                            pg2: {
+                                kind: 'postgres',
+                            },
+                        },
+                    }),
+                    true
+                );
+                assert(!warning);
+                assert(resolved.err);
+                const error = arrayUnwrap(resolved.val);
+                assert(error instanceof ValueError, error);
+                assert.equal(error.value, 'option-cant-infer-postgres-target');
+            });
+        });
+
+        test('If target is set without a postgres target, pgType must be undefined', async () => {
+            const [resolved, warning] = await readModel(
+                JSON.stringify({
+                    options: {
+                        O1: {
+                            type: 'string',
+                            target: 'api',
+                            pgType: 'text',
+                        },
+                    },
+                    profiles: {},
+                    targets: { api: { kind: 'dotenv' } },
+                }),
+                true
+            );
+            assert(!warning);
+            assert(resolved.err);
+            const error = arrayUnwrap(resolved.val);
+            assert(error instanceof ValueError, error);
+            assert.equal(error.value, 'option-pgtype-pg-target-mismatch');
+        });
+
+        test('If pgType is not set, target must not include postgres targets', async () => {
+            const [resolved, warning] = await readModel(
+                JSON.stringify({
+                    options: {
+                        O1: {
+                            type: 'string',
+                            target: 'pg',
+                        },
+                    },
+                    profiles: {},
+                    targets: { pg: { kind: 'postgres' } },
+                }),
+                true
+            );
+            assert(!warning);
+            assert(resolved.err);
+            const error = arrayUnwrap(resolved.val);
+            assert(error instanceof ValueError, error);
+            assert.equal(error.value, 'option-pgtype-pg-target-mismatch');
         });
     });
 });

@@ -171,29 +171,31 @@ options:
 
 ### Targets
 
-A target corresponds to a specific way variables can be consumed by the system:
-
-- `api`: A .env file is generated and included in docker image of the api to be
-  loaded by the api.
-- `compose`: A .env file is generated and loaded by docker-compose (via the
-  `--env-file` flag). This can be used to set build arguments, configure
-  exposed ports, etc.
-- `api-secret`: A .env file is generated and inserted into api containersas a
-  docker-compose secret and loaded by the api . This can be used for critical
-  data (passwords, secrets keys, etc.) that the api needs.
-- `pg`: An sql-script is generated that defines constant functions returning
-  the value of the option.
-
+A target corresponds to a specific way variables can be consumed by the system.
 By default, each combination of profile and target is compiled. You can restrict
 the set of targets for which a profile will be compiled using the
 [`restrictTargetsTo`](#restricttargetsto) key.
 
+Targets are defined under the `target` key of the root object.
+A target defines how profiles should be compiled for this target, which can be
+done by setting `kind` to one of the following values:
+- `dotenv`: A .env file is generated with the syntax of the npm `dotenv`
+  package
+- `compose-dotenv`: A .env file is generated with the syntax of docker-compose
+- `postgres`: An SQL-script is generated that defines constant functions
+  returning the value of the option.
+  
 The targets for which an option should be included can be set by the `target`
-and `targets` keys. `target` specifies a single target string, whereas `targets`
-specifies an array of targets. If neither is specified, the only target is
-`api`, except when a `pgType` is specified, in which case `pg` also is a target.
-If the targets are specified, then they must includ `pg` if and only if `pgType`
-is specified.
+and `targets` keys. `target` specifies a single target string, whereas
+`targets` specifies an array of targets. If neither is specified, targets
+defaults to the set of all targets which have `isDefault` set to true.
+Additionally, if neither is specified and a `pgType` is specified, then if
+there is a unique target of kind `postgres`, then it is also added as a target
+for that option, and otherwise, if there are no or multiple `postgres`, an
+error is emitted. If the targets are specified, then they must include a
+`postgres` target if and only if `pgType` is specified.
+
+Targets can also have a description under the key `description`.
 
 ```yaml
 options:
@@ -219,6 +221,15 @@ options:
     type: string
     target: pg
     # error, missing pgType
+targets:
+  api:
+    kind: dotenv
+    isDefault: true
+  compose:
+    kind: compose-dotenv
+  pg:
+    kind: postgres
+    description: This is not a description.
 ```
 
 ### Profiles
@@ -238,6 +249,9 @@ options:
 profiles:
   development_cron:
     restrictTargetsTo: [api]
+targets:
+  api:
+    ...
 ```
 
 ### `require` constraints

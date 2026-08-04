@@ -1,4 +1,4 @@
-import assert from 'assert/strict';
+import assert, { fail } from 'assert/strict';
 import path from 'path';
 import * as results from './ts-results.cjs';
 import { Err, Ok } from './ts-results.cjs';
@@ -174,9 +174,10 @@ export class ValueError extends Error {
     /**
      * @param {string} msg
      * @param {T} value
+     * @param {ErrorOptions=} options
      */
-    constructor(msg, value) {
-        super(msg);
+    constructor(msg, value, options) {
+        super(msg, options);
         this.value = value;
     }
 }
@@ -406,4 +407,24 @@ export function deepRecursionRunner(frame) {
     assert(returning.some);
     // this is safe: stack[0] was `frame`, which returns TRet
     return /**@type {TRet}*/ (returning.val);
+}
+
+/**
+ * @template T
+ * @param {T extends unknown[] ? never : T | T[]} v
+ * @returns {T[]}
+ */
+export function arrayWrap(v) {
+    const v2 = /**@type {T | T[]}*/ (v);
+    return Array.isArray(v2) ? v2 : [v2];
+}
+
+/**
+ * @template T
+ * @param {T extends unknown[] ? never : T | T[]} v
+ * @returns {T}
+ */
+export function arrayUnwrap(v) {
+    const v2 = /**@type {T | T[]}*/ (v);
+    return Array.isArray(v2) ? (v2.length ? v2[0] : fail()) : v2;
 }

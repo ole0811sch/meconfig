@@ -121,10 +121,9 @@ export function tokenize(cond) {
             try {
                 num = Number.parseFloat(numberParse);
             } catch (e) {
-                throw AggregateError(
-                    [e],
-                    "Token from parseNumber isn't number"
-                );
+                throw Error("Token from parseNumber isn't number", {
+                    cause: e,
+                });
             }
             toks.push({
                 type: 'NUMLIT',

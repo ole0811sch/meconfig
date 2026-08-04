@@ -1,15 +1,18 @@
 import schemasafe from '@exodus/schemasafe';
 import { Err, Ok } from './ts-results.cjs';
-import { LineCounter, Scalar } from 'yaml';
+import { isMap, isScalar, LineCounter, Scalar } from 'yaml';
 import yaml from 'yaml';
-import assert from 'assert/strict';
+import assert, { fail } from 'assert/strict';
 import { readFile } from 'fs/promises';
 
 import {
     indent,
-    ErrorAtLocation,
     makeLocatedMsg,
     expandOnJsonSchemaError,
+    safeAs,
+    naturalLangEnumerate,
+    arrayWrap,
+    ValueError,
 } from './utils.mjs';
 import {
     fullParse,
@@ -28,15 +31,21 @@ import modelSchema from '../schemas/config-model-schema.json' with { type: 'json
  * @import { Location, Warning } from './utils.mjs'
  */
 
-export const targets = /**@type {const}*/ ([
-    'pg',
-    'compose',
-    'api',
-    'api-secret',
+export const targetKinds = /**@type {const}*/ ([
+    'dotenv',
+    'compose-dotenv',
+    'postgres',
 ]);
+/**
+ * @typedef {typeof targetKinds[number]} TargetKind
+ */
 
 /**
- * @typedef {typeof targets[number]} Target
+ * @typedef {object} Target
+ * @property {string} name
+ * @property {TargetKind} kind
+ * @property {boolean} isDefault
+ * @property {string=} description
  */
 
 /**
@@ -113,6 +122,7 @@ class ProfileModel {
  * @typedef {object} Model
  * @property {Map<string, Option>} options
  * @property {Map<string, ProfileModel>} profiles
+ * @property {Map<string, Target>} targets
  */
 
 /**
@@ -176,6 +186,12 @@ export async function readModel(modelPathOrString, isContent) {
     /** @type {Error[]} */
     const errs = [];
 
+    const targets = readTargets(doc.contents);
+    const targetArr = [...targets.values()];
+    const pgTargets = targetArr.filter((t) => t.kind === 'postgres');
+    const uniquePgTarget = pgTargets.length === 1 ? pgTargets[0] : undefined;
+    const defaultTargets = targetArr.filter((t) => t.isDefault);
+
     // read options
     const optionsNode = doc.contents.get('options');
     assert(optionsNode instanceof yaml.YAMLMap);
@@ -191,10 +207,13 @@ export async function readModel(modelPathOrString, isContent) {
             key.value,
             value,
             modelPath,
-            lineCounter
+            lineCounter,
+            targets,
+            uniquePgTarget,
+            defaultTargets
         );
         if (optModRes.err) {
-            errs.push(optModRes.val);
+            errs.push(...arrayWrap(optModRes.val));
             continue;
         }
         options.set(key.value, optModRes.val);
@@ -215,9 +234,14 @@ export async function readModel(modelPathOrString, isContent) {
             assert(typeof item.key.value === 'string');
             /** @type {Location} */
             const profileLoc = [modelPath, item.value.range[0], lineCounter];
-            const profileModelRes = readProfileModel(item.value, profileLoc);
+            const profileModelRes = readProfileModel(
+                item.key.value,
+                item.value,
+                profileLoc,
+                targets
+            );
             if (profileModelRes.err) {
-                errs.push(profileModelRes.val);
+                errs.push(...profileModelRes.val);
             } else {
                 profiles.set(item.key.value, profileModelRes.val);
             }
@@ -227,32 +251,140 @@ export async function readModel(modelPathOrString, isContent) {
         return [Err(errs)];
     }
 
-    return [Ok({ model: { profiles, options }, lineCounter })];
+    return [Ok({ model: { profiles, options, targets }, lineCounter })];
+}
+
+/**
+ * @param {yaml.YAMLMap.Parsed<yaml.ParsedNode, yaml.ParsedNode | null>} rootNode
+ * @returns {Map<string, Target>} map from target.name to target
+ */
+function readTargets(rootNode) {
+    const targetsNode = rootNode.get('targets');
+    assert(targetsNode !== null);
+    if (targetsNode === undefined) {
+        return new Map();
+    }
+    /** @type {Map<string, Target>} */
+    const targets = new Map();
+    assert(isMap(targetsNode));
+    for (const item of targetsNode.items) {
+        const key = item.key;
+        const value = item.value;
+        assert(isScalar(key));
+        assert(isMap(value));
+        assert(typeof key.value === 'string');
+
+        const kind = value.get('kind');
+        // the types are wrong, so we avoid the type assertion
+        assert.equal(typeof kind, 'string');
+        assert(
+            /**@type {typeof safeAs<readonly string[]>}*/ (safeAs)(
+                targetKinds
+            ).includes(/**@type {*}*/ (kind))
+        );
+        const dfault = value.get('isDefault') ?? false;
+        targets.set(key.value, {
+            name: key.value,
+            kind: /**@type {*}*/ (kind),
+            isDefault: /**@type {*}*/ (dfault),
+        });
+    }
+    return targets;
 }
 
 /**
  * @param {string} optionName
- * @param {yaml.YAMLMap} optionNode
+ * @param {yaml.YAMLMap.Parsed} optionNode
  * @param {string} modelPath
  * @param {LineCounter} lineCounter
- * @returns {Result<Option, Error>}
+ * @param {Map<string, Target>} declTargets
+ * @param {Target | undefined} uniquePgTarget
+ * @param {Target[]} defaultTargets
+ * @returns {Result<Option, Error | Error[]>}
  */
-function readOptionModel(optionName, optionNode, modelPath, lineCounter) {
+function readOptionModel(
+    optionName,
+    optionNode,
+    modelPath,
+    lineCounter,
+    declTargets,
+    uniquePgTarget,
+    defaultTargets
+) {
     const vjs = optionNode.toJSON();
 
     /** @type {Target[]} */
-    let targets;
-    if ('target' in vjs) {
-        targets = [vjs.target];
-    } else if ('targets' in vjs) {
-        targets = vjs.targets;
+    let targets = [];
+    if ('target' in vjs || 'targets' in vjs) {
+        const [targetStrs, targetKey] = vjs.targets
+            ? [vjs.targets, 'targets']
+            : [[vjs.target], 'target'];
+        /** @type {string[]} */
+        const invTargetStrs = [];
+        for (const str of targetStrs) {
+            const target = declTargets.get(str);
+            if (!target) {
+                invTargetStrs.push(str);
+            } else {
+                targets.push(target);
+            }
+        }
+        if (invTargetStrs.length) {
+            return Err(
+                new ValueError(
+                    makeLocatedMsg(
+                        `Option ${optionName}: ` +
+                            invalidTargetsMessage(invTargetStrs),
+                        [
+                            modelPath,
+                            (optionNode.get(targetKey, true)?.range ??
+                                fail())[0],
+                            lineCounter,
+                        ]
+                    ),
+                    'option-invalid-target'
+                )
+            );
+        }
+        const hasPgTarget = targets.some((t) => t.kind === 'postgres');
+        if ('pgType' in vjs !== hasPgTarget) {
+            return Err(
+                new ValueError(
+                    makeLocatedMsg(
+                        `Option ${optionName}: pgType must be specified if and only if a target of kind \`postgres\` is specified.`,
+                        [
+                            modelPath,
+                            optionNode.get(targetKey, true)?.range?.[0] ??
+                                fail(),
+                            lineCounter,
+                        ]
+                    ),
+                    'option-pgtype-pg-target-mismatch'
+                )
+            );
+        }
     } else {
-        targets = ['api'];
+        targets = [...defaultTargets];
         if ('pgType' in vjs) {
-            targets.push('pg');
+            if (!uniquePgTarget) {
+                return Err(
+                    new ValueError(
+                        makeLocatedMsg(
+                            `Option ${optionName}: pgType was specified, but no target of kind \`postgres\` was specified and there isn't a unique candidate.`,
+                            [
+                                modelPath,
+                                ((optionNode.get('pgType', true) ?? fail())
+                                    .range ?? fail())[0],
+                                lineCounter,
+                            ]
+                        ),
+                        'option-cant-infer-postgres-target'
+                    )
+                );
+            }
+            targets.push(uniquePgTarget);
         }
     }
-    assert.equal(targets.includes('pg'), 'pgType' in vjs);
 
     /** @type {OptionType[]} */
     let type;
@@ -267,11 +399,12 @@ function readOptionModel(optionName, optionNode, modelPath, lineCounter) {
                 assert(dfaultNode);
 
                 return Err(
-                    ErrorAtLocation.make(
-                        `Option ${optionName}: Default value is of type ${typeOfDef}, but the option is declared with type ${type.join(' | ')}`,
-                        modelPath,
-                        dfaultNode.range[0],
-                        lineCounter
+                    new ValueError(
+                        makeLocatedMsg(
+                            `Option ${optionName}: Default value is of type ${typeOfDef}, but the option is declared with type ${type.join(' | ')}`,
+                            [modelPath, dfaultNode.range[0], lineCounter]
+                        ),
+                        'option-default-with-incomp-type'
                     )
                 );
             }
@@ -301,12 +434,13 @@ function readOptionModel(optionName, optionNode, modelPath, lineCounter) {
             assert(requireNode.range);
             const { line: rLine, col: rCol } = reqLc.linePos(offsetInConstr);
             return Err(
-                AggregateError(
-                    [parseRes],
+                new ValueError(
                     makeLocatedMsg(
                         `Error in requirement at ${rLine + 1}:${rCol + 1}: ${errMsg}`,
                         [modelPath, requireNode.range[0], lineCounter]
-                    )
+                    ),
+                    'option-requirement-syntax',
+                    { cause: parseRes.val }
                 )
             );
         }
@@ -329,11 +463,15 @@ function readOptionModel(optionName, optionNode, modelPath, lineCounter) {
 }
 
 /**
+ * @param {string} profileName
  * @param {yaml.ParsedNode} profileNode
  * @param {Location} profileLoc
- * @returns {Result<ProfileModel, Error>}
+ * @param {Map<string, Target>} declTargets
+ * @returns {Result<ProfileModel, Error[]>}
  */
-function readProfileModel(profileNode, profileLoc) {
+function readProfileModel(profileName, profileNode, profileLoc, declTargets) {
+    /** @type {Error[]} */
+    const errs = [];
     if (yaml.isScalar(profileNode)) {
         assert(profileNode.value === null);
         return Ok(new ProfileModel(undefined, undefined, profileLoc));
@@ -344,13 +482,30 @@ function readProfileModel(profileNode, profileLoc) {
     let targetRestr = undefined;
     if (targetRestrNode) {
         assert(yaml.isSeq(targetRestrNode));
-        targetRestr = targetRestrNode.toJSON();
-        assert(
-            targetRestr.every(
-                /** @returns {t is Target} */ (t) =>
-                    /**@type {readonly unknown[]}*/ (targets).includes(t)
-            )
-        );
+        const targetRestrStrs = targetRestrNode.toJSON();
+        targetRestr = [];
+        const invalidTargetStrs = [];
+        for (const str of targetRestrStrs) {
+            assert(typeof str === 'string');
+            const target = declTargets.get(str);
+            if (target) {
+                targetRestr.push(target);
+            } else {
+                invalidTargetStrs.push(str);
+            }
+        }
+        if (invalidTargetStrs.length) {
+            errs.push(
+                new ValueError(
+                    makeLocatedMsg(
+                        `Profile ${profileName}: ` +
+                            invalidTargetsMessage(invalidTargetStrs),
+                        [profileLoc[0], targetRestrNode.range[0], profileLoc[2]]
+                    ),
+                    'profile-invalid-target'
+                )
+            );
+        }
     }
 
     const requireNode = profileNode.get('require', true);
@@ -363,20 +518,35 @@ function readProfileModel(profileNode, profileLoc) {
         const [exprRes, reqLc] = fullParse(requireNode.value);
         if (exprRes.err) {
             const { line, col } = reqLc.linePos(exprRes.val[1]);
-            return Err(
-                ErrorAtLocation.make(
-                    `Error in constraint at ${line + 1}:${col + 1}: ${exprRes.val[0]}`,
-                    profileLoc[0],
-                    requireNode.range[0],
-                    profileLoc[2]
+            errs.push(
+                new ValueError(
+                    makeLocatedMsg(
+                        `Profile ${profileName}: Error in constraint at ${line + 1}:${col + 1}: ${exprRes.val[0]}`,
+                        [profileLoc[0], requireNode.range[0], profileLoc[2]]
+                    ),
+                    'profile-broken-constraint'
                 )
             );
+        } else {
+            requirement = {
+                expression: exprRes.val,
+                lineCounter: reqLc,
+                docNode: /**@type {*}*/ (requireNode),
+            };
         }
-        requirement = {
-            expression: exprRes.val,
-            lineCounter: reqLc,
-            docNode: /**@type {*}*/ (requireNode),
-        };
     }
-    return Ok(new ProfileModel(targetRestr, requirement, profileLoc));
+    if (errs.length) {
+        return Err(errs);
+    } else {
+        return Ok(new ProfileModel(targetRestr, requirement, profileLoc));
+    }
+}
+
+/**
+ * @param {string[]} invTargetStrs
+ * @returns {string}
+ */
+function invalidTargetsMessage(invTargetStrs) {
+    const plural = invTargetStrs.length > 1 ? 's' : '';
+    return `Target${plural} ${naturalLangEnumerate(invTargetStrs, 'and')} ${plural ? 'are' : 'is'} not defined.`;
 }

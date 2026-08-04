@@ -25,8 +25,8 @@ import { fail } from 'assert/strict';
 export async function writeFiles(files, outDir, prefix) {
     for (const [profileName, filesMap] of files.entries()) {
         for (const [target, fileContent] of filesMap.entries()) {
-            const ext = target === 'pg' ? 'sql' : 'env';
-            const fname = `${prefix}.${profileName}.${target}.${ext}`;
+            const ext = target.kind === 'postgres' ? 'sql' : 'env';
+            const fname = `${prefix}.${profileName}.${target.name}.${ext}`;
             /** @type {Result<number, NodeJS.ErrnoException>} */
             let fileHandle = await new Promise((res) =>
                 fs.open(path.join(outDir, fname), 'w', '640', (err, fd) =>
@@ -36,7 +36,7 @@ export async function writeFiles(files, outDir, prefix) {
             if (fileHandle.err) {
                 return Err(
                     Error(
-                        `Could not create ${fname} (profile ${profileName}, target ${target}): ${fileHandle.val.message}`
+                        `Could not create ${fname} (profile ${profileName}, target ${target.name}): ${fileHandle.val.message}`
                     )
                 );
             }
@@ -58,7 +58,7 @@ export async function writeFiles(files, outDir, prefix) {
             if (writeRes.err) {
                 return Err(
                     Error(
-                        `Could not write to ${fname} (profile ${profileName}, target ${target}): ${
+                        `Could not write to ${fname} (profile ${profileName}, target ${target.name}): ${
                             writeRes.val instanceof Error
                                 ? writeRes.val.message
                                 : writeRes.val
@@ -91,24 +91,32 @@ export function createFileContents(
             // don't emit mixins that weren't explicitly requested
             continue;
         }
-        let composeDotEnv = '';
-        let secretsDotEnv = '';
-        let apiDotEnv = '';
-        let sqlConstants = '';
-        const profileTargets =
-            model.profiles.get(profileName)?.restrictTargetsTo;
-        const targetFilterFunc = /**@param {Target} t */ (t) =>
-            profileTargets?.includes(t) ?? true;
-        for (const [
-            optionName,
-            { value: optionValue, location },
-        ] of profile.optionValues.entries()) {
-            const option = model.options.get(optionName);
-            assert(option);
-            for (const target of option.targets.filter(targetFilterFunc)) {
+        /**
+         * @type {Map<Target, string>} map from target to file content
+         */
+        const profileFiles = new Map();
+        const profileTargets = (model.profiles.get(profileName) ?? fail())
+            .restrictTargetsTo;
+        for (const target of model.targets.values()) {
+            let file = '';
+            if (
+                profileTargets !== undefined &&
+                !profileTargets.some((o) => o.name === target.name)
+            ) {
+                continue;
+            }
+            for (const [
+                optionName,
+                { value: optionValue, location },
+            ] of profile.optionValues.entries()) {
+                const option = model.options.get(optionName);
+                assert(option);
+                if (!option.targets.some((t) => t.name === target.name)) {
+                    continue;
+                }
                 let composeLine;
-                switch (target) {
-                    case 'api': {
+                switch (target.kind) {
+                    case 'dotenv': {
                         if (optionValue === undefined) {
                             break;
                         }
@@ -121,11 +129,10 @@ export function createFileContents(
                                 )
                             );
                         }
-                        apiDotEnv += envRes.val + '\n';
+                        file += envRes.val + '\n';
                         break;
                     }
-                    case 'api-secret':
-                    case 'compose':
+                    case 'compose-dotenv':
                         if (optionValue === undefined) {
                             break;
                         }
@@ -133,15 +140,11 @@ export function createFileContents(
                             optionName,
                             optionValue
                         );
-                        if (target === 'api-secret') {
-                            secretsDotEnv += composeLine + '\n';
-                        } else {
-                            composeDotEnv += composeLine + '\n';
-                        }
+                        file += composeLine + '\n';
                         break;
-                    case 'pg':
-                        assert(option.pgType);
-                        sqlConstants += generateConstant(
+                    case 'postgres':
+                        assert(option.pgType !== undefined);
+                        file += generateConstant(
                             optionName,
                             option.pgType,
                             optionValue
@@ -149,18 +152,9 @@ export function createFileContents(
                         break;
                 }
             }
+            profileFiles.set(target, file);
         }
-        ret.set(
-            profileName,
-            new Map(
-                /**@type {const}*/ ([
-                    ['api-secret', secretsDotEnv],
-                    ['compose', composeDotEnv],
-                    ['api', apiDotEnv],
-                    ['pg', sqlConstants],
-                ]).filter(([target]) => targetFilterFunc(target))
-            )
-        );
+        ret.set(profileName, profileFiles);
     }
 
     return Ok(ret);

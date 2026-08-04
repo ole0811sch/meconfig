@@ -1,7 +1,7 @@
 {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
-    "required": ["options", "profiles"],
+    "required": ["options", "profiles", "targets"],
     "properties": {
         "options": {
             "type": "object",
@@ -10,8 +10,7 @@
                     "type": "object",
                     "allOf": [
                         { "$ref": "#/$defs/TypeDefaultProps" },
-                        { "$ref": "#/$defs/TargetTargetsProp" },
-                        { "$ref": "#/$defs/TargetPGImplications" }
+                        { "$ref": "#/$defs/TargetTargetsProp" }
                     ],
                     "properties": {
                         "pgType": {
@@ -33,6 +32,11 @@
         "profiles": {
             "patternProperties": {
                 "^[_A-Za-z][_\\-0-9A-Za-z]*$": { "$ref": "#/$defs/Profile" }
+            }
+        },
+        "targets": {
+            "patternProperties": {
+                "^[_A-Za-z][_\\-0-9A-Za-z]*$": { "$ref": "#/$defs/Target" }
             }
         }
     },
@@ -97,14 +101,14 @@
                         "targets": {
                             "description": "Defaults to [\"api\"], unless pgType is specified, then to [\"pg\", \"api\"]",
                             "type": "array",
-                            "items": { "$ref": "#/$defs/Target" }
+                            "items": { "type": "string" }
                         },
                         "target": {
                             "allOf": [
                                 {
                                     "description": "Defaults to \"api\", unless pgType is specified, then to [\"pg\", \"api\"]"
                                 },
-                                { "$ref": "#/$defs/Target" }
+                                { "type": "string" }
                             ]
                         }
                     }
@@ -112,68 +116,23 @@
             ]
         },
         "Target": {
-            "type": "string",
-            "enum": ["pg", "compose", "api", "api-secret"]
-        },
-        "TargetIncludesPG": {
-            "anyOf": [
-                {
-                    "required": ["target"],
-                    "properties": {
-                        "target": { "const": "pg" }
-                    }
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+                "kind": {
+                    "description": "Defines how profiles are compiled for this target",
+                    "type": "string",
+                    "enum": ["dotenv", "compose-dotenv", "postgres"]
                 },
-                {
-                    "required": ["targets"],
-                    "properties": {
-                        "targets": {
-                            "not": {
-                                "__comment": "Don't include 'type: array' so that if targets isn't an array, TargetIncludesPG evaluates to false",
-                                "items": {
-                                    "not": {
-                                        "const": "pg"
-                                    }
-                                }
-                            }
-                        }
-                    }
+                "isDefault": {
+                    "description": "If true, if an option doesn't specify targets, it will still be included for this target. Can be true for multiple targets.",
+                    "type": "boolean",
+                    "default": true
+                },
+                "description": {
+                    "type": "string"
                 }
-            ]
-        },
-        "TargetUnsetOrIncludesPG": {
-            "anyOf": [
-                {
-                    "not": {
-                        "anyOf": [
-                            { "required": ["target"] },
-                            { "required": ["targets"] }
-                        ]
-                    }
-                },
-                { "$ref": "#/$defs/TargetIncludesPG" }
-            ]
-        },
-        "TargetPGImplications": {
-            "allOf": [
-                {
-                    "errorMessage": "If `pg` is specified as a target, then `pgType` must be set",
-                    "if": {
-                        "$ref": "#/$defs/TargetIncludesPG"
-                    },
-                    "then": {
-                        "required": ["pgType"]
-                    }
-                },
-                {
-                    "errorMessage": "If `pgType` and `target(s)` are both set, then `target` must include `pg`",
-                    "if": {
-                        "required": ["pgType"]
-                    },
-                    "then": {
-                        "$ref": "#/$defs/TargetUnsetOrIncludesPG"
-                    }
-                }
-            ]
+            }
         },
         "Profile": {
             "type": ["object", "null"],
@@ -181,7 +140,7 @@
                 "restrictTargetsTo": {
                     "description": "Compile this profile only to certain targets. Defaults to all targets.",
                     "type": "array",
-                    "items": { "$ref": "#/$defs/Target" }
+                    "items": { "type": "string" }
                 },
                 "require": {
                     "type": "string",

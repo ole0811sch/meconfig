@@ -2,11 +2,24 @@ $schema: ./schemas/config-model-schema.json
 options:
   FOO:
     default: 1
+    targets: [tar, get]
   BAR:
     default:
       error: 1
       warn: 0.8
+    targets: [tar, pitch]
+    pgType: json
 profiles:
   baz:
+    restrictTargetsTo: [tar]
   quux:
     require: ~ => baz
+targets:
+  tar:
+    isDefault: true
+    kind: dotenv
+  get:
+    kind: compose-dotenv
+  pitch:
+    kind: postgres
+    description: This is a description.
