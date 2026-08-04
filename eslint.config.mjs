@@ -2,7 +2,6 @@ import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import { defineConfig, globalIgnores } from 'eslint/config';
-import jest from 'eslint-plugin-jest';
 
 const srcFiles = 'src/**/*.{js,mjs,cjs,ts,mts,cts}';
 const scriptFiles = 'scripts/**/*.{js,mjs,cjs,ts,mts,cts}';
@@ -18,15 +17,6 @@ export default defineConfig([
         files: [srcFiles, scriptFiles],
         languageOptions: { globals: globals.node },
         rules: {},
-    },
-    {
-        extends: [jest.configs['flat/recommended']],
-        files: [...testFiles],
-        rules: {
-            'jest/no-disabled-tests': 'off',
-            'jest/expect-expect': 'off',
-            'jest/valid-title': 'off',
-        },
     },
     {
         extends: [tseslint.configs.recommendedTypeChecked],
@@ -61,7 +51,6 @@ export default defineConfig([
                     prefer: 'type-imports',
                 },
             ],
-            'jest/no-conditional-expect': 'off',
             '@typescript-eslint/await-thenable': 'error',
             '@typescript-eslint/no-unsafe-argument': 'off',
             '@typescript-eslint/no-unsafe-assignment': 'off',
