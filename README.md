@@ -293,7 +293,8 @@ Options' values are converted to strings during the compilation:
 
 - Strings, boolean, number, integer, null: Are converted as with JavaScript's
   `String()` function.
-- Arrays, objects: Are converted using `JSON.stringify`, which is deterministic.
+- Arrays, objects: Are converted to line-break-less JSON using an algorithm
+  that is deterministic (ordering keys using the JavaScript `<` operator).
 - Unset variables: For .env file targets, an unset (optional) variable will
   compiled as the variable not being present at all in the file. The postgres
   constant function will still be generated, however, returning null.

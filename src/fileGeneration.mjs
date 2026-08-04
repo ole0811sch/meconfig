@@ -1,9 +1,10 @@
 import { Err, Ok, OkImpl } from './ts-results.cjs';
 import fs from 'fs';
 import path from 'path';
-import { assertNever, ErrorAtLocation } from './utils.mjs';
+import { assertNever, deepRecursionRunner, ErrorAtLocation } from './utils.mjs';
 import assert from 'assert/strict';
 import { fail } from 'assert/strict';
+import { optionValueStringify } from './constraintExpressions.mjs';
 
 /**
  * @import { Result } from 'ts-results'
@@ -175,7 +176,7 @@ function stringifyOptValForDotenvOrSql(value) {
             stringified = String(value);
             break;
         case 'object':
-            stringified = JSON.stringify(value);
+            stringified = deepRecursionRunner(optionValueStringify(value));
             break;
         case 'undefined':
         case 'bigint':
