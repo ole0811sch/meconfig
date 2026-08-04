@@ -266,6 +266,21 @@ export class OMap extends Map {
 }
 
 /**
+ * @template M
+ * @template K
+ * @typedef {[M] extends [OMap<infer O extends object>]
+ *  ? [K] extends [keyof O]
+ *      ? O[K]
+ *      : never
+ *  : never} OMapGet
+ */
+
+/**
+ * @template M
+ * @typedef {[M] extends [Map<infer _, infer V>] ? V : never} MapValue
+ */
+
+/**
  * @template {object} O
  * @param {typeof Symbol.iterator extends keyof O ? never : O & Record<string, unknown>} o
  * @returns {OMap<O>}

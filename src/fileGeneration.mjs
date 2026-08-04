@@ -1,31 +1,48 @@
 import { Err, Ok, OkImpl } from './ts-results.cjs';
 import fs from 'fs';
 import path from 'path';
-import { assertNever, deepRecursionRunner, ErrorAtLocation } from './utils.mjs';
+import {
+    assertNever,
+    deepRecursionRunner,
+    ErrorAtLocation,
+    makeLocatedMsg,
+    ValueError,
+} from './utils.mjs';
 import assert from 'assert/strict';
 import { fail } from 'assert/strict';
 import { optionValueStringify } from './constraintExpressions.mjs';
+import { inspect } from 'util';
 
 /**
  * @import { Result } from 'ts-results'
  * @import { Model, Target } from './models.mjs'
  * @import { OptionValue } from './constraintExpressions.mjs'
  * @import { Profile } from './configReading.mjs'
+ * @import { MapValue } from './utils.mjs'
+ * @import { Location } from './utils.mjs'
  */
 
 /**
- * @typedef {Map<string, Map<Target, string>>} FilesMap
+ * profile name -> target name -> file content
+ * @typedef {Map<string, Map<string, string>>} FilesMap
+ */
+/**
+ * profile name -> target name -> option name -> option value + location
+ * @typedef {Map<string, Map<string, Map<string, { value: OptionValue, location?:
+ * Location }>>>} PreFilesMap
  */
 
 /**
  * @param {FilesMap} files
  * @param {string} outDir
  * @param {string} prefix
+ * @param {Map<string, Target>} targets target name -> target
  * @returns {Promise<Result<void, Error>>}
  */
-export async function writeFiles(files, outDir, prefix) {
+export async function writeFiles(files, outDir, prefix, targets) {
     for (const [profileName, filesMap] of files.entries()) {
-        for (const [target, fileContent] of filesMap.entries()) {
+        for (const [targetName, fileContent] of filesMap.entries()) {
+            const target = targets.get(targetName) ?? fail();
             const ext = target.kind === 'postgres' ? 'sql' : 'env';
             const fname = `${prefix}.${profileName}.${target.name}.${ext}`;
             /** @type {Result<number, NodeJS.ErrnoException>} */
@@ -75,17 +92,15 @@ export async function writeFiles(files, outDir, prefix) {
 /**
  * @param {Model} model
  * @param {[name: string, offset: number, Profile][]} resolvedProfiles
- * @param {string} configPath
  * @param {string[] | undefined} profileSelection
- * @returns {Result<FilesMap, Error>}
+ * @returns {Result<PreFilesMap, Error>}
  */
-export function createFileContents(
+export function preCreateFileContents(
     resolvedProfiles,
     model,
-    configPath,
     profileSelection
 ) {
-    /** @type {FilesMap} */
+    /** @type {PreFilesMap} */
     const ret = new Map();
     for (const [profileName, _offset, profile] of resolvedProfiles) {
         if (profile.mixin && !profileSelection?.includes(profileName)) {
@@ -93,13 +108,14 @@ export function createFileContents(
             continue;
         }
         /**
-         * @type {Map<Target, string>} map from target to file content
+         * @type {MapValue<PreFilesMap>} map from target name to file content
          */
         const profileFiles = new Map();
-        const profileTargets = (model.profiles.get(profileName) ?? fail())
-            .restrictTargetsTo;
+        const profileTargets =
+            model.profiles.get(profileName)?.restrictTargetsTo;
         for (const target of model.targets.values()) {
-            let file = '';
+            /** @type {MapValue<typeof profileFiles>} */
+            const optionsToEmit = new Map();
             if (
                 profileTargets !== undefined &&
                 !profileTargets.some((o) => o.name === target.name)
@@ -115,7 +131,42 @@ export function createFileContents(
                 if (!option.targets.some((t) => t.name === target.name)) {
                     continue;
                 }
-                let composeLine;
+                optionsToEmit.set(optionName, { value: optionValue, location });
+            }
+            profileFiles.set(target.name, optionsToEmit);
+        }
+        ret.set(profileName, profileFiles);
+    }
+
+    return Ok(ret);
+}
+
+/**
+ * @param {Model} model
+ * @param {PreFilesMap} preFilesMap
+ * @param {string} configPath
+ * @returns {Result<FilesMap, Error>}
+ */
+export function createFileContents(model, preFilesMap, configPath) {
+    /** @type {FilesMap} */
+    const ret = new Map();
+    for (const [profileName, profileMap] of preFilesMap) {
+        /**
+         * @type {Map<string, string>} map from target name to file content
+         */
+        const profileFiles = new Map();
+        for (const [targetName, targetMap] of profileMap) {
+            let file = '';
+            const target = model.targets.get(targetName) ?? fail();
+            for (const [
+                optionName,
+                { value: optionValue, location: optionLocation },
+            ] of targetMap) {
+                const option = model.options.get(optionName);
+                assert(option);
+                if (!option.targets.some((t) => t.name === target.name)) {
+                    continue;
+                }
                 switch (target.kind) {
                     case 'dotenv': {
                         if (optionValue === undefined) {
@@ -124,25 +175,30 @@ export function createFileContents(
                         const envRes = optionToEnvLine(optionName, optionValue);
                         if (envRes.err) {
                             return Err(
-                                ErrorAtLocation.makeArr(
-                                    `Option ${optionName}: ${envRes.val}`,
-                                    location ?? [configPath]
+                                new ValueError(
+                                    makeLocatedMsg(
+                                        `Option ${optionName}: ${envRes.val}`,
+                                        optionLocation ?? [configPath]
+                                    ),
+                                    envRes.val.value,
+                                    { cause: envRes.val }
                                 )
                             );
                         }
                         file += envRes.val + '\n';
                         break;
                     }
-                    case 'compose-dotenv':
+                    case 'compose-dotenv': {
                         if (optionValue === undefined) {
                             break;
                         }
-                        composeLine ??= optionToComposeLine(
+                        const line = optionToComposeLine(
                             optionName,
                             optionValue
                         );
-                        file += composeLine + '\n';
+                        file += line + '\n';
                         break;
+                    }
                     case 'postgres':
                         assert(option.pgType !== undefined);
                         file += generateConstant(
@@ -153,7 +209,7 @@ export function createFileContents(
                         break;
                 }
             }
-            profileFiles.set(target, file);
+            profileFiles.set(target.name, file);
         }
         ret.set(profileName, profileFiles);
     }
@@ -192,7 +248,7 @@ function stringifyOptValForDotenvOrSql(value) {
 /**
  * @param {string} optionName
  * @param {Exclude<OptionValue, undefined>} value
- * @returns {Result<string, string>}
+ * @returns {Result<string, ValueError<string>>}
  */
 function optionToEnvLine(optionName, value) {
     const stringified = stringifyOptValForDotenvOrSql(value);
@@ -213,7 +269,10 @@ function optionToEnvLine(optionName, value) {
     } else {
         // 149,490,552 weekly downloads btw
         return Err(
-            `${optionName}=${JSON.stringify(value)} cannot be expressed in a dotenv file`
+            new ValueError(
+                `${optionName}=${JSON.stringify(value)} cannot be expressed in a dotenv file`,
+                'dotenv-escaping'
+            )
         );
     }
     return Ok(optionName + '=' + quoted);

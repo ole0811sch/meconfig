@@ -9,13 +9,19 @@ import {
     checkProfileConstraints,
     resolveAndCheckProfiles,
 } from './resolveAndCheck.mjs';
-import { createFileContents, writeFiles } from './fileGeneration.mjs';
+import {
+    createFileContents,
+    preCreateFileContents,
+    writeFiles,
+} from './fileGeneration.mjs';
+import { arrayWrap } from './utils.mjs';
 
 /**
  * @import { Result } from 'ts-results'
  * @import { Warning } from './utils.mjs'
  * @import { Model } from './models.mjs'
  * @import { ProfileWithOptLocs, Profile } from './configReading.mjs'
+ * @import { FilesMap, PreFilesMap } from './fileGeneration.mjs'
  */
 
 /**
@@ -101,32 +107,57 @@ function completeOptions(options) {
 
 /**
  * @param {Partial<Options>} options
+ * @param {Warning[]} warnings
+ * @returns {Promise<Result<{ preFilesMap: PreFilesMap, model: Model }, Error[]>>}
+ */
+export async function untilPreFileGeneration(options, warnings) {
+    completeOptions(options);
+    const resolveRes = await untilResolveAndCheck(options, warnings);
+    if (resolveRes.err) {
+        return Err(arrayWrap(resolveRes.val));
+    }
+    const { profiles, model } = resolveRes.val;
+    return preCreateFileContents(profiles, model, options.profiles)
+        .mapErr((err) => [err])
+        .map((preFilesMap) => ({ preFilesMap, model }));
+}
+
+/**
+ * @param {Partial<Options>} options
+ * @param {Warning[]} warnings
+ * @returns {Promise<Result<{ filesMap: FilesMap, model: Model }, Error[]>>}
+ */
+export async function untilFileGeneration(options, warnings) {
+    completeOptions(options);
+    const preRes = await untilPreFileGeneration(options, warnings);
+    if (preRes.err) {
+        return Err(arrayWrap(preRes.val));
+    }
+    const { preFilesMap, model } = preRes.val;
+    return createFileContents(model, preFilesMap, options.configPath)
+        .mapErr((err) => [err])
+        .map((filesMap) => ({ filesMap, model }));
+}
+
+/**
+ * @param {Partial<Options>} options will be modified by setting the defaults
  * @returns {Promise<[Result<void, Error | Error[]>, Warning[]]>}
  */
 export async function main(options) {
     completeOptions(options);
     /** @type {Warning[]} */
     const warnings = [];
-    const resolveRes = await untilResolveAndCheck(options, warnings);
-    if (resolveRes.err) {
-        return [resolveRes, warnings];
-    }
-    const { profiles, model } = resolveRes.val;
-    const filesRes = createFileContents(
-        profiles,
-        model,
-        options.configPath,
-        options.profiles
-    );
+    const filesRes = await untilFileGeneration(options, warnings);
     if (filesRes.err) {
         return [filesRes, warnings];
     }
-    const files = filesRes.val;
+    const { filesMap, model } = filesRes.val;
     if (!options.noEmit) {
         const writeRes = await writeFiles(
-            files,
+            filesMap,
             options.directory,
-            options.prefix
+            options.prefix,
+            model.targets
         );
         if (writeRes.err) {
             return [writeRes, warnings];
