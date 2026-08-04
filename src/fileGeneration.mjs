@@ -309,11 +309,10 @@ function optionToComposeLine(optionName, value) {
  * @returns {string}
  */
 function generateConstant(constantName, constantType, constantVal) {
-    // TODO escape
     const expr =
         constantVal === undefined || constantVal === null
             ? 'NULL'
-            : `$j3AZjlBrInxIA$${stringifyOptValForDotenvOrSql(constantVal)}$j3AZjlBrInxIA$`;
+            : `'${stringifyOptValForDotenvOrSql(constantVal).replaceAll("'", "''")}'`;
     return `\
 DROP FUNCTION IF EXISTS ${constantName};
 CREATE OR REPLACE FUNCTION ${constantName}()
