@@ -185,6 +185,9 @@ done by setting `kind` to one of the following values:
 - `postgres`: An SQL-script is generated that defines constant functions
   returning the value of the option.
   
+> Note: The syntax for `dotenv` doesn't allow for all strings to be represented.
+> In that case an error will be emitted.
+  
 The targets for which an option should be included can be set by the `target`
 and `targets` keys. `target` specifies a single target string, whereas
 `targets` specifies an array of targets. If neither is specified, targets
