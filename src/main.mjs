@@ -268,6 +268,7 @@ function parseArgv() {
                 }
                 case '--no-emit': {
                     options.noEmit = true;
+                    continue;
                 }
             }
         }
