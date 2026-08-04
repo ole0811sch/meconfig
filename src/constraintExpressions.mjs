@@ -2,13 +2,11 @@ import { LineCounter } from 'yaml';
 import assert from 'assert/strict';
 import { fail } from 'assert/strict';
 import { isDeepStrictEqual } from 'util';
-import results from 'ts-results';
-const { Err, Ok } = results;
+import { Err, Ok, Some, None } from './ts-results.cjs';
 import { assertNever, deepRecursionRunner, indent } from './utils.mjs';
-import { Some, None } from 'ts-results/option.js';
 
 /**
- * @import { Result, Err, Ok } from 'ts-results'
+ * @import { Result } from 'ts-results'
  * @import { Option as TSOption } from 'ts-results'
  * @import { Frame } from './utils.mjs'
  */
@@ -1023,22 +1021,27 @@ export function evalNode(rootNode, vars, varName) {
     // subexpression. Nodes can use curr.acc to build their expression.
     // curr.nextChildIdx is the idx of the first child that we haven't descended
     // into yet.
+    /** @typedef {{ parent?: EvalNode, cntEvaledChildren: number }} EvalNodeBase */
     /**
-     * @typedef { { parent?: EvalNode, cntEvaledChildren: number } & (
-     *  | { node: NodeT, acc?: never }
+     * @typedef { { node: NodeT, acc?: never }
      *  | { node: NodeArray, acc?: OptionValue[] }
      *  | { node: NodeAnd | NodeOr, acc?: OptionValue }
      *  | { node: NodeImpl, acc?: OptionValue }
      *  | { node: NodeEq | NodeNeq, acc?: OptionValue }
      *  | { node: NodeNeg | NodeLit | NodeIdent | NodeThis, acc?: never }
      *  | { node: NodeObj, acc?: ([string, OptionValue] | [string])[] }
-     * )} EvalNode
+     *  } EvalNodeExts
      */
+    /**
+     * @template [Aux=EvalNodeExts]
+     * @typedef { Aux extends unknown ? Aux & EvalNodeBase : never } _EvalNode
+     */
+    /** @typedef {_EvalNode} EvalNode */
     /**
      * @template {NodeType} T
      * @param {EvalNode} enode
      * @param {...T} typ
-     * @returns {enode is { node: Extract<NodeT, Node<T>> }}
+     * @returns {enode is Extract<EvalNode, { node: Node<T> }> }}
      */
     const isNodeType = (enode, ...typ) =>
         /**@type {NodeType[]}*/ (typ).includes(enode.node.typ);
@@ -1144,7 +1147,9 @@ export function evalNode(rootNode, vars, varName) {
             // key of entry[1], value of entry[1], etc.
             assert(isNodeType(curr, 'Obj'));
             curr.acc ??= [];
-            const lastEvaledEntry = curr.acc.at(-1);
+            /** @type {(OptionValue)[]} */
+            const acc = curr.acc;
+            const lastEvaledEntry = acc.at(-1);
             // when cnt is 1, we return from first child, but haven't set key
             // yet, when cnt is 2 the key is present
             const didPushKeyAlready =

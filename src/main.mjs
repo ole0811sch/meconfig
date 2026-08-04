@@ -1,7 +1,6 @@
 import assert from 'assert/strict';
 import { styleText } from 'util';
-import results from 'ts-results';
-const { Err, Ok, OkImpl } = results;
+import { Err, Ok, OkImpl } from './ts-results.cjs';
 import process from 'process';
 
 import { readModel } from './models.mjs';

@@ -1,6 +1,4 @@
-import results from 'ts-results';
-const { Err, Ok, OkImpl } = results;
-
+import { Err, Ok, OkImpl } from './ts-results.cjs';
 import { evalNode, checkType, getValueType } from './constraintExpressions.mjs';
 import {
     beautifyPath,
@@ -235,8 +233,10 @@ export function resolveAndCheckProfiles(
     // If there's an error on OPTION1 in development, there's probably one of
     // OPTION1 in test too, but that's just noise to the user.
     /**
-     * @type {<T1 extends ResolverErrorType>(child: ResolverError<T1>,
-     * parent: ResolverError) => parent is ResolverError<T1>}
+     * @template {ResolverErrorType} T1
+     * @param {ResolverError<T1>} child
+     * @param {ResolverError} parent
+     * @returns {parent is ResolverError<T1>}
      */
     const firstFilter = (child, parent) =>
         parent.hasType(child.type) && // has same type

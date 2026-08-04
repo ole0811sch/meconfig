@@ -1,13 +1,13 @@
 import assert from 'assert/strict';
 import path from 'path';
-import results from 'ts-results';
-const { Err, Ok } = results;
+import * as results from './ts-results.cjs';
+import { Err, Ok } from './ts-results.cjs';
 
 /**
  * @import { LineCounter } from 'yaml'
  * @import { Result } from 'ts-results'
  * @import { ValidationError } from '@exodus/schemasafe'
- * @import { OptionValue, OptionValueArr } from './constraintExpressions.mjs'
+ * @import { OptionValue } from './constraintExpressions.mjs'
  */
 
 /** @typedef {[file: string, offset: number, LineCounter]} Location */
@@ -195,11 +195,14 @@ export function safeAs(t) {
  * @extends {Map<keyof O, O[keyof O]>}
  */
 export class OMap extends Map {
-    /** @typedef {{ [K in keyof O]: [K, O[K]] }[keyof O]} Entry */
-    /** @typedef {{ [K in keyof O]: [O[K], K] }[keyof O]} RevEntry */
-    /** @typedef {{ [K in keyof O]: readonly [K, O[K]] }[keyof O]} ReadonlyEntry */
     /**
-     * @param {Iterable<ReadonlyEntry> | O &
+     * @template {object} O
+     * @typedef {{ [K in keyof O]: [K, O[K]] }[keyof O]} Entry
+     * @typedef {{ [K in keyof O]: [O[K], K] }[keyof O]} RevEntry
+     * @typedef {{ [K in keyof O]: readonly [K, O[K]] }[keyof O]} ReadonlyEntry
+     */
+    /**
+     * @param {Iterable<ReadonlyEntry<O>> | O &
      * Record<string, unknown>} arrOrObj
      */
     constructor(arrOrObj) {
@@ -231,7 +234,7 @@ export class OMap extends Map {
     }
 
     /**
-     * @returns {MapIterator<Entry>}
+     * @returns {MapIterator<Entry<O>>}
      * @override
      */
     entries() {
@@ -240,9 +243,10 @@ export class OMap extends Map {
 
     /**
      * @template This, MapThis
+     * @template {object} O
      * @typedef {(
      *  this: This,
-     *  args: (Entry extends infer Aux
+     *  args: (Entry<O> extends infer Aux
      *      ? Aux extends [infer K, infer V]
      *          ? { value: V, key: K }
      *          : never
@@ -251,8 +255,8 @@ export class OMap extends Map {
      */
     /**
      * @template [This=undefined]
-     * @param {[callbackfn: ForEachCallback<This, this>, thisArg: This] |
-     * [callbackfn: ForEachCallback<undefined, this>]} args
+     * @param {[callbackfn: ForEachCallback<This, this, O>, thisArg: This] |
+     * [callbackfn: ForEachCallback<undefined, this, O>]} args
      */
     forEach2(...args) {
         const [callbackfn, thisArg] = args;

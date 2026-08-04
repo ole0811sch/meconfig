@@ -1,6 +1,5 @@
 import schemasafe from '@exodus/schemasafe';
-import results from 'ts-results';
-const { Err, Ok } = results;
+import { Err, Ok } from './ts-results.cjs';
 import { LineCounter, Scalar } from 'yaml';
 import yaml from 'yaml';
 import assert from 'assert/strict';

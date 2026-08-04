@@ -1,0 +1,14 @@
+import * as r from 'ts-results';
+export declare const Ok = r.Ok;
+export declare type Ok<T> = r.Ok<T>;
+export declare const Err = r.Err;
+export declare type Err<T> = r.Err<T>;
+export declare const OkImpl = r.OkImpl;
+export declare const Result = r.Result;
+export declare type Result<T, E> = r.Result<T, E>;
+export declare const Some = r.Some;
+export declare type Some<T> = r.Some<T>;
+export declare const None = r.None;
+export declare type None = r.None;
+export declare const Option = r.Option;
+export declare type Option<T> = r.Option<T>;

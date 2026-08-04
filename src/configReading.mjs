@@ -1,6 +1,5 @@
 import schemasafe from '@exodus/schemasafe';
-import results from 'ts-results';
-const { Err, Ok, Result, OkImpl } = results;
+import { Err, Ok, OkImpl, Result } from './ts-results.cjs';
 import path from 'path';
 import { readFile } from 'fs/promises';
 import { LineCounter, YAMLMap, YAMLSeq } from 'yaml';
@@ -16,7 +15,6 @@ import {
 import configSchema from '../schemas/config-schema.json' with { type: 'json' };
 
 /**
- * @import { Result } from 'ts-results'
  * @import { OptionValue } from './constraintExpressions.mjs'
  * @import { Location, Warning } from './utils.mjs'
  */

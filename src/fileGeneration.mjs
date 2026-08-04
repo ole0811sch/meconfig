@@ -1,5 +1,4 @@
-import results from 'ts-results';
-const { Err, Ok, OkImpl } = results;
+import { Err, Ok, OkImpl } from './ts-results.cjs';
 import fs from 'fs';
 import path from 'path';
 import { assertNever, ErrorAtLocation } from './utils.mjs';
