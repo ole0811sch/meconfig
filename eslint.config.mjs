@@ -4,9 +4,7 @@ import tseslint from 'typescript-eslint';
 import { defineConfig, globalIgnores } from 'eslint/config';
 
 const srcFiles = 'src/**/*.{js,mjs,cjs,ts,mts,cts}';
-const scriptFiles = 'scripts/**/*.{js,mjs,cjs,ts,mts,cts}';
-const testFiles = ['src/__tests__/**/*.{js,mjs,cjs,ts,mts,cts}'];
-const nodeTestFiles = 'scripts/**/test/**/*.{js,mjs,cjs,ts,mts,cts}';
+const nodeTestFiles = 'test/**/*.{js,mjs,cjs,ts,mts,cts}';
 export default defineConfig([
     {
         files: [srcFiles, scriptFiles],
