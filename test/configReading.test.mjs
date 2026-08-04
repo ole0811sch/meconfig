@@ -271,22 +271,23 @@ targets: {}
             }
         });
         test('sets default and undefined for optionals', async () => {
-            const fs = o2m({
-                file1: `\
-profiles:
-  mixin:
-    mixin: true
-    options: {}
-  p1:
-    options: {}
-`,
-                'config-model.yaml': modelStr,
-            });
-            mockFS(fs);
             const resolved = (
                 await untilResolveAndCheck(
                     {
-                        config: 'file1',
+                        configPath: '<data>',
+                        configContent: JSON.stringify({
+                            profiles: {
+                                mixin: {
+                                    mixin: true,
+                                    options: {},
+                                },
+                                p1: {
+                                    options: {},
+                                },
+                            },
+                        }),
+                        modelPath: '<data>',
+                        modelContent: modelStr,
                         profiles: ['mixin', 'p1'],
                     },
                     warnings
@@ -306,22 +307,24 @@ profiles:
         });
 
         test('Checks types', async () => {
-            const fs = o2m({
-                file1: `\
-profiles:
-  mixin:
-    mixin: true
-    options:
-      P1: ""
-  p1:
-    options: {}
-`,
-                'config-model.yaml': modelStr,
-            });
-            mockFS(fs);
             const resolved = await untilResolveAndCheck(
                 {
-                    config: 'file1',
+                    configPath: '<data>',
+                    configContent: JSON.stringify({
+                        profiles: {
+                            mixin: {
+                                mixin: true,
+                                options: {
+                                    P1: '',
+                                },
+                            },
+                            p1: {
+                                options: {},
+                            },
+                        },
+                    }),
+                    modelPath: '<data>',
+                    modelContent: modelStr,
                 },
                 warnings
             );
@@ -331,20 +334,25 @@ profiles:
             assert(err instanceof ValueError);
             assert.equal(err.value, 'incompType');
 
-            fs.set(
-                'file1',
-                `\
-profiles:
-  mixin:
-    mixin: true
-    options: {}
-  p1:
-    options:
-      P1: ""
-`
-            );
             const resolved2 = await untilResolveAndCheck(
-                { config: 'file1' },
+                {
+                    configPath: '<data>',
+                    configContent: JSON.stringify({
+                        profiles: {
+                            mixin: {
+                                mixin: true,
+                                options: {},
+                            },
+                            p1: {
+                                options: {
+                                    P1: '',
+                                },
+                            },
+                        },
+                    }),
+                    modelPath: '<data>',
+                    modelContent: modelStr,
+                },
                 warnings
             );
             assert(resolved2.err);
@@ -355,22 +363,22 @@ profiles:
         });
 
         test("Failing constraints don't lead to error in mixin", async () => {
-            const fs = o2m({
-                file1: `\
-profiles:
-  mixin:
-    mixin: true
-    options:
-      P3: 2
-  p1:
-    options: {}
-`,
-                'config-model.yaml': modelStr,
-            });
-            mockFS(fs);
             const resolved = await untilResolveAndCheck(
                 {
-                    config: 'file1',
+                    configPath: '<data>',
+                    configContent: JSON.stringify({
+                        profiles: {
+                            mixin: {
+                                mixin: true,
+                                options: {
+                                    P3: 2,
+                                },
+                            },
+                            p1: {},
+                        },
+                    }),
+                    modelPath: '<data>',
+                    modelContent: modelStr,
                     profiles: undefined,
                 },
                 warnings
@@ -379,23 +387,23 @@ profiles:
         });
 
         test('Failing constraints lead to error if not in mixin', async () => {
-            const fs = o2m({
-                file1: `\
-profiles:
-  mixin:
-    mixin: true
-    options:
-      P3: 2
-  p1:
-    options: {}
-`,
-                'config-model.yaml': modelStr,
-            });
-            mockFS(fs);
             {
                 const resolved = await untilResolveAndCheck(
                     {
-                        config: 'file1',
+                        configPath: '<data>',
+                        configContent: JSON.stringify({
+                            profiles: {
+                                mixin: {
+                                    mixin: true,
+                                    options: {
+                                        P3: 2,
+                                    },
+                                },
+                                p1: {},
+                            },
+                        }),
+                        modelPath: '<data>',
+                        modelContent: modelStr,
                         profiles: ['mixin'],
                     },
                     warnings
@@ -408,22 +416,26 @@ profiles:
                 assert(err instanceof ValueError);
                 assert.equal(err.value, 'unfulfilledConstraint');
             }
-            fs.set(
-                'file1',
-                `\
-profiles:
-  mixin:
-    mixin: true
-    options: {}
-  p1:
-    options:
-      P3: 2
-`
-            );
+
             {
                 const resolved = await untilResolveAndCheck(
                     {
-                        config: 'file1',
+                        configPath: '<data>',
+                        configContent: JSON.stringify({
+                            profiles: {
+                                mixin: {
+                                    mixin: true,
+                                    options: {},
+                                },
+                                p1: {
+                                    options: {
+                                        P3: 2,
+                                    },
+                                },
+                            },
+                        }),
+                        modelPath: '<data>',
+                        modelContent: modelStr,
                         profiles: undefined,
                     },
                     warnings
@@ -434,31 +446,33 @@ profiles:
                         ? resolved.val
                         : resolved.val[0];
                 assert(err instanceof ValueError);
-                assert.equal(err.value, 'unfulfilledConstraint');
+                assert.equal(err.value, 'unfulfilledConstraint', err);
             }
         });
 
         test('Broken constraints are reported', async () => {
-            const fs = o2m({
-                file1: `\
-profiles:
-  mixin:
-    mixin: true
-    options: {}
-`,
-                'config-model.yaml': `\
-options:
-  P3:
-    default: 1
-    require: P1 == P1
-profiles: {}
-targets: {}
-`,
-            });
-            mockFS(fs);
             const resolved = await untilResolveAndCheck(
                 {
-                    config: 'file1',
+                    configPath: '<data>',
+                    configContent: JSON.stringify({
+                        profiles: {
+                            mixin: {
+                                mixin: true,
+                                options: {},
+                            },
+                        },
+                    }),
+                    modelPath: '<data>',
+                    modelContent: JSON.stringify({
+                        options: {
+                            P3: {
+                                default: 1,
+                                require: 'P1 == P1',
+                            },
+                        },
+                        profiles: {},
+                        targets: {},
+                    }),
                     profiles: ['mixin'],
                 },
                 warnings
@@ -471,20 +485,20 @@ targets: {}
         });
 
         test('Broken profile constraints are reported', async () => {
-            const fs = o2m({
-                file1: '{ "profiles": {} }',
-                'config-model.yaml': `\
-options: {}
-profiles:
-  p1:
-    require: p2
-targets: {}
-`,
-            });
-            mockFS(fs);
             const resolved = await untilResolveAndCheck(
                 {
-                    config: 'file1',
+                    configPath: '<data>',
+                    configContent: '{ "profiles": {} }',
+                    modelPath: '<data>',
+                    modelContent: JSON.stringify({
+                        options: {},
+                        profiles: {
+                            p1: {
+                                require: 'p2',
+                            },
+                        },
+                        targets: {},
+                    }),
                 },
                 warnings
             );
@@ -496,19 +510,21 @@ targets: {}
         });
 
         test('Unfulfilled profile constraints are reported', async () => {
-            const fs = o2m({
-                file1: '{ "profiles": {} }',
-                'config-model.yaml': `\
-options: {}
-profiles:
-  p1:
-    require: "false"
-targets: {}
-`,
-            });
-            mockFS(fs);
             const resolved = await untilResolveAndCheck(
-                { config: 'file1' },
+                {
+                    configPath: '<data>',
+                    configContent: '{ "profiles": {} }',
+                    modelPath: '<data>',
+                    modelContent: JSON.stringify({
+                        options: {},
+                        profiles: {
+                            p1: {
+                                require: 'false',
+                            },
+                        },
+                        targets: {},
+                    }),
+                },
                 warnings
             );
             assert(resolved.err);

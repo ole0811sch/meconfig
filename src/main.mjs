@@ -26,7 +26,10 @@ import { createFileContents, writeFiles } from './fileGeneration.mjs';
  */
 export async function untilResolveAndCheck(options, warnings) {
     completeOptions(options);
-    const [modelRes, modelWarning] = await readModel(options.model);
+    const [modelRes, modelWarning] = await readModel(
+        options.modelPath,
+        options.modelContent
+    );
     if (modelWarning) {
         warnings.push(modelWarning);
     }
@@ -36,9 +39,10 @@ export async function untilResolveAndCheck(options, warnings) {
     const { model, lineCounter: modelLc } = modelRes.val;
 
     const profilesAndLc = await readConfig(
-        options.config,
+        options.configPath,
         options.profiles,
-        warnings
+        warnings,
+        options.configContent
     );
     if (profilesAndLc.err) {
         return profilesAndLc;
@@ -49,11 +53,11 @@ export async function untilResolveAndCheck(options, warnings) {
         profiles.map(([name, offset, profile]) => [
             name,
             profile,
-            [options.config, offset, configLc],
+            [options.configPath, offset, configLc],
         ]),
-        options.model,
+        options.modelPath,
         modelLc,
-        options.config,
+        options.configPath,
         options.profiles
     );
     warnings.push(...profConstrsWarnings);
@@ -74,8 +78,8 @@ export async function untilResolveAndCheck(options, warnings) {
         model,
         modelLc,
         configLc,
-        options.config,
-        options.model,
+        options.configPath,
+        options.modelPath,
         options.profiles
     ).map((profiles) => ({
         profiles,
@@ -88,8 +92,8 @@ export async function untilResolveAndCheck(options, warnings) {
  * @returns {asserts options is Options}
  */
 function completeOptions(options) {
-    options.config ??= './config.yaml';
-    options.model ??= './config-model.yaml';
+    options.configPath ??= './config.yaml';
+    options.modelPath ??= './config-model.yaml';
     options.directory ??= '.';
     options.prefix ??= '.config';
     options.noEmit ??= false;
@@ -111,7 +115,7 @@ export async function main(options) {
     const filesRes = createFileContents(
         profiles,
         model,
-        options.config,
+        options.configPath,
         options.profiles
     );
     if (filesRes.err) {
@@ -155,8 +159,10 @@ Flags:
  * @property {string} prefix
  * @property {string[]=} profiles
  * @property {string} directory
- * @property {string} model
- * @property {string} config
+ * @property {string} modelPath
+ * @property {string=} modelContent if set, pretend this is the file content at modelPath
+ * @property {string} configPath
+ * @property {string=} configContent if set, pretend this is the file content at configPath
  * @property {boolean} noEmit
  */
 
@@ -226,7 +232,7 @@ function parseArgv() {
                     if (model === undefined) {
                         return Err(Error(`${flag} accepts an argument`));
                     }
-                    options.model = model;
+                    options.modelPath = model;
                     continue;
                 }
                 case '--no-emit': {

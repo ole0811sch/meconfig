@@ -65,7 +65,7 @@ targets:
     kind: postgres
 `;
         const { model, lineCounter } = (
-            await readModel(modelStr, true)
+            await readModel('<data>', modelStr)
         )[0].unwrap();
         const P3 = model.options.get('P3');
         assert(P3?.requireNode?.range);
@@ -177,9 +177,12 @@ targets:
     kind: postgres
 
 `;
-        assert.partialDeepStrictEqual((await readModel(modelStr, true))[0], {
-            err: true,
-        });
+        assert.partialDeepStrictEqual(
+            (await readModel('<data>', modelStr))[0],
+            {
+                err: true,
+            }
+        );
         const modelStr2 = `\
 options:
   P1:
@@ -190,9 +193,12 @@ targets:
   api:
     kind: dotenv
 `;
-        assert.partialDeepStrictEqual((await readModel(modelStr2, true))[0], {
-            err: true,
-        });
+        assert.partialDeepStrictEqual(
+            (await readModel('<data>', modelStr2))[0],
+            {
+                err: true,
+            }
+        );
     });
     test('invalid default type', async () => {
         const modelStr = `\
@@ -202,9 +208,12 @@ options:
     default: 1
 targets: {}
 `;
-        assert.partialDeepStrictEqual((await readModel(modelStr, true))[0], {
-            err: true,
-        });
+        assert.partialDeepStrictEqual(
+            (await readModel('<data>', modelStr))[0],
+            {
+                err: true,
+            }
+        );
     });
     test('no non-integer number default without type', async () => {
         const modelStr = `\
@@ -213,9 +222,12 @@ options:
     default: 0.5
 targets: {}
 `;
-        assert.partialDeepStrictEqual((await readModel(modelStr, true))[0], {
-            err: true,
-        });
+        assert.partialDeepStrictEqual(
+            (await readModel('<data>', modelStr))[0],
+            {
+                err: true,
+            }
+        );
     });
     test('invalid require expressions in option', async () => {
         const modelStr = `\
@@ -225,9 +237,12 @@ options:
     require: &&
 targets: {}
 `;
-        assert.partialDeepStrictEqual((await readModel(modelStr, true))[0], {
-            err: true,
-        });
+        assert.partialDeepStrictEqual(
+            (await readModel('<data>', modelStr))[0],
+            {
+                err: true,
+            }
+        );
     });
     test('invalid require expressions in profile', async () => {
         const modelStr = `\
@@ -238,9 +253,12 @@ profiles:
     require: &&
 targets: {}
 `;
-        assert.partialDeepStrictEqual((await readModel(modelStr, true))[0], {
-            err: true,
-        });
+        assert.partialDeepStrictEqual(
+            (await readModel('<data>', modelStr))[0],
+            {
+                err: true,
+            }
+        );
     });
 
     test('invalid target in option', async () => {
@@ -254,7 +272,7 @@ targets:
   api:
     kind: dotenv
 `;
-        const modelRes = (await readModel(modelStr, true))[0];
+        const modelRes = (await readModel('<data>', modelStr))[0];
         assert(modelRes.err);
         const error = arrayUnwrap(modelRes.val);
         assert(error instanceof ValueError, error);
@@ -271,7 +289,7 @@ targets:
   api:
     kind: dotenv
 `;
-        const modelRes = (await readModel(modelStr, true))[0];
+        const modelRes = (await readModel('<data>', modelStr))[0];
         assert(modelRes.err);
         const error = arrayUnwrap(modelRes.val);
         assert(error instanceof ValueError);
@@ -282,6 +300,7 @@ targets:
         suite('behavior when an options target is not set', () => {
             test('No postgres target defined', async () => {
                 const [resolved, warning] = await readModel(
+                    '<data>',
                     JSON.stringify({
                         options: {
                             O1: {
@@ -291,8 +310,7 @@ targets:
                         },
                         profiles: {},
                         targets: {},
-                    }),
-                    true
+                    })
                 );
                 assert(!warning);
                 assert(resolved.err);
@@ -302,6 +320,7 @@ targets:
             });
             test('Unique postgres target defined', async () => {
                 const [resolved, warning] = await readModel(
+                    '<data>',
                     JSON.stringify({
                         options: {
                             O1: {
@@ -315,8 +334,7 @@ targets:
                                 kind: 'postgres',
                             },
                         },
-                    }),
-                    true
+                    })
                 );
                 assert(!warning);
                 assert(resolved.ok);
@@ -327,6 +345,7 @@ targets:
             });
             test('Multiple postgres targets defined', async () => {
                 const [resolved, warning] = await readModel(
+                    '<data>',
                     JSON.stringify({
                         options: {
                             O1: {
@@ -343,8 +362,7 @@ targets:
                                 kind: 'postgres',
                             },
                         },
-                    }),
-                    true
+                    })
                 );
                 assert(!warning);
                 assert(resolved.err);
@@ -356,6 +374,7 @@ targets:
 
         test('If target is set without a postgres target, pgType must be undefined', async () => {
             const [resolved, warning] = await readModel(
+                '<data>',
                 JSON.stringify({
                     options: {
                         O1: {
@@ -366,8 +385,7 @@ targets:
                     },
                     profiles: {},
                     targets: { api: { kind: 'dotenv' } },
-                }),
-                true
+                })
             );
             assert(!warning);
             assert(resolved.err);
@@ -378,6 +396,7 @@ targets:
 
         test('If pgType is not set, target must not include postgres targets', async () => {
             const [resolved, warning] = await readModel(
+                '<data>',
                 JSON.stringify({
                     options: {
                         O1: {
@@ -387,8 +406,7 @@ targets:
                     },
                     profiles: {},
                     targets: { pg: { kind: 'postgres' } },
-                }),
-                true
+                })
             );
             assert(!warning);
             assert(resolved.err);

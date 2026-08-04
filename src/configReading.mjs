@@ -56,33 +56,38 @@ class ConfigReader {
 
     /**
      * @param {string} configPath
-     * @param {Location=} location
-     * Location where this config was required
+     * @param {Location=} location Location where this config was required
+     * @param {string=} configContent use as content for config if set
      * @returns {Promise<[Result<YAMLMap.Parsed, ValueError<'read' | 'schema'>>, LineCounter, warning?: Warning]>}
      */
-    async getConfig(configPath, location) {
+    async getConfig(configPath, location, configContent) {
         const cached = this.configCache.get(configPath);
         if (cached !== undefined) {
             return [Ok(cached[0]), cached[1]];
         }
         const lineCounter = new LineCounter();
-        const fileRes = await Result.wrapAsync(() => readFile(configPath));
-        if (fileRes.err) {
-            assert(fileRes.val instanceof Error);
-            const message =
-                `Could not read config at ${beautifyPath(configPath)}: ` +
-                fileRes.val.message;
-            return [
-                Err(
-                    new ValueError(
-                        location ? makeLocatedMsg(message, location) : message,
-                        'read'
-                    )
-                ),
-                lineCounter,
-            ];
+        if (configContent === undefined) {
+            const fileRes = await Result.wrapAsync(() => readFile(configPath));
+            if (fileRes.err) {
+                assert(fileRes.val instanceof Error);
+                const message =
+                    `Could not read config at ${beautifyPath(configPath)}: ` +
+                    fileRes.val.message;
+                return [
+                    Err(
+                        new ValueError(
+                            location
+                                ? makeLocatedMsg(message, location)
+                                : message,
+                            'read'
+                        )
+                    ),
+                    lineCounter,
+                ];
+            }
+            configContent = fileRes.val.toString();
         }
-        const doc = yaml.parseDocument(fileRes.val.toString(), {
+        const doc = yaml.parseDocument(configContent, {
             lineCounter,
         });
         const configObj = doc.toJSON();
@@ -341,15 +346,25 @@ class ConfigReader {
  * @param {Warning[]} warnings warnings are pushed onto
  * options we actually read. For the others only metadata is still returned. By
  * default include all profiles except mixins. Mixins may be specified.
+ * @param {string=} configContent if set, use this at model and ignore configPath
  * @returns {Promise<Result<[([name: string, offset: number, ProfileWithOptLocs
  * | { mixin: boolean }])[], LineCounter], ValueError<ReadProfileErrorType>>>} Ok([profiles,
  * lineCounter]), profiles is (profileName, offset in config, profile)[].
  * The profile may not contain `optionValues` if not in `profileSelection`
  */
-export async function readConfig(configPath, profileSelection, warnings) {
+export async function readConfig(
+    configPath,
+    profileSelection,
+    warnings,
+    configContent
+) {
     const cr = new ConfigReader();
     const configPathResolved = path.resolve(configPath);
-    const [configNode, lc, getWarning] = await cr.getConfig(configPathResolved);
+    const [configNode, lc, getWarning] = await cr.getConfig(
+        configPathResolved,
+        undefined,
+        configContent
+    );
     if (getWarning) {
         warnings.push(getWarning);
     }

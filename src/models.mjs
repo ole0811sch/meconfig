@@ -126,20 +126,17 @@ class ProfileModel {
  */
 
 /**
- * @param {string} modelPathOrString
- * @param {boolean=} isContent
+ * @param {string} modelPath
+ * @param {string=} modelContent if provided, don't read modelPath and use this
+ * as model
  * @returns {Promise<[Result<{ model: Model, lineCounter: LineCounter }, Error |
  * Error[]>, warning?: Warning]>}
  */
-export async function readModel(modelPathOrString, isContent) {
-    const modelPath = isContent ? '<no file>' : modelPathOrString;
+export async function readModel(modelPath, modelContent) {
     const lineCounter = new LineCounter();
-    let modelStr;
-    if (isContent) {
-        modelStr = modelPathOrString;
-    } else {
+    if (modelContent === undefined) {
         try {
-            modelStr = (await readFile(modelPath)).toString();
+            modelContent = (await readFile(modelPath)).toString();
         } catch (e) {
             assert(e instanceof Error);
             return [
@@ -149,7 +146,7 @@ export async function readModel(modelPathOrString, isContent) {
             ];
         }
     }
-    const doc = yaml.parseDocument(modelStr, { lineCounter });
+    const doc = yaml.parseDocument(modelContent, { lineCounter });
     if (doc.errors.length) {
         return [
             Err(
