@@ -11,6 +11,7 @@ import { Err, Ok } from './ts-results.cjs';
  */
 
 /** @typedef {[file: string, offset: number, LineCounter]} Location */
+/** @typedef {[file: string]} FileLocation */
 
 export const cwd = path.normalize(process.cwd());
 

@@ -113,25 +113,28 @@ profiles:
         assert.equal(map.size, 2);
         assert.deepStrictEqual(
             new Map(
-                [...p1_1.optionValues.entries()].map(
-                    ([
-                        optionName,
-                        {
-                            location: [filename],
-                            value,
-                            extendedFrom,
-                        },
-                    ]) => [optionName, { filename, value, extendedFrom }]
-                )
+                [...p1_1.optionValues.entries()].map(([optionName, option]) => [
+                    optionName,
+                    {
+                        filename: option.location[0],
+                        value: option.value,
+                        type: option.type,
+                        extendedFrom:
+                            option.type === 'inherited'
+                                ? option.extendedFrom
+                                : undefined,
+                    },
+                ])
             ),
             /**
              * @satisfies {Map<string, { filename: string, value: OptionValue,
-             * extendedFrom: configReading.LocatedParsedOptionValue['extendedFrom'] }>}
+             * extendedFrom: configReading.ProfileUri | undefined, type: 'inherited' | 'own' }>}
              */ (
                 new Map([
                     [
                         'P1',
                         {
+                            type: 'own',
                             filename: toAbs('file1'),
                             value: 3,
                             extendedFrom: undefined,
@@ -140,6 +143,7 @@ profiles:
                     [
                         'P2',
                         {
+                            type: 'inherited',
                             filename: toAbs('file1'),
                             value: 2,
                             extendedFrom: {
@@ -151,7 +155,8 @@ profiles:
                     [
                         'P3',
                         {
-                            filename: toAbs('file2'),
+                            type: 'inherited',
+                            filename: toAbs('file1'),
                             value: 5,
                             extendedFrom: {
                                 configFile: toAbs('file2'),

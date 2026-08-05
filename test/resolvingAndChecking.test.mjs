@@ -2,6 +2,13 @@ import assert, { fail } from 'assert/strict';
 import { suite, test, beforeEach, afterEach } from 'node:test';
 import { ValueError } from '../src/utils.mjs';
 import { untilResolveAndCheck } from '../src/main.mjs';
+import {
+    ResolverErrorBrokenConstraint,
+    ResolverErrorIncompType,
+    ResolverErrorUnfulfilledConstraint,
+} from '../src/resolveAndCheck.mjs';
+
+assert(assert.partialDeepStrictEqual);
 
 /**
  * @import { Warning } from '../src/utils.mjs'
@@ -97,7 +104,7 @@ targets: {}
         const err =
             resolved.val instanceof Error ? resolved.val : resolved.val[0];
         assert(err instanceof ValueError);
-        assert.equal(err.value, 'incompType');
+        assert.equal(err.value, ResolverErrorIncompType);
 
         const resolved2 = await untilResolveAndCheck(
             {
@@ -124,7 +131,7 @@ targets: {}
         const err2 =
             resolved.val instanceof Error ? resolved.val : resolved.val[0];
         assert(err2 instanceof ValueError);
-        assert.equal(err2.value, 'incompType');
+        assert.equal(err2.value, ResolverErrorIncompType);
     });
 
     test("Failing constraints don't lead to error in mixin", async () => {
@@ -177,7 +184,7 @@ targets: {}
             const err =
                 resolved.val instanceof Error ? resolved.val : resolved.val[0];
             assert(err instanceof ValueError);
-            assert.equal(err.value, 'unfulfilledConstraint');
+            assert.equal(err.value, ResolverErrorUnfulfilledConstraint);
         }
 
         {
@@ -207,7 +214,7 @@ targets: {}
             const err =
                 resolved.val instanceof Error ? resolved.val : resolved.val[0];
             assert(err instanceof ValueError);
-            assert.equal(err.value, 'unfulfilledConstraint', err);
+            assert.equal(err.value, ResolverErrorUnfulfilledConstraint);
         }
     });
 
@@ -242,7 +249,7 @@ targets: {}
         const err =
             resolved.val instanceof Error ? resolved.val : resolved.val[0];
         assert(err instanceof ValueError);
-        assert.equal(err.value, 'brokenConstraint');
+        assert.equal(err.value, ResolverErrorBrokenConstraint);
     });
 
     test('Broken profile constraints are reported', async () => {
@@ -292,6 +299,6 @@ targets: {}
         const err =
             resolved.val instanceof Error ? resolved.val : resolved.val[0];
         assert(err instanceof ValueError);
-        assert.equal(err.value, 'unfulfilledProfileConstraint');
+        assert.equal(err.value, 'unfulfilledProfileConstraint', err);
     });
 });

@@ -16,7 +16,7 @@ import configSchema from '../schemas/config-schema.json' with { type: 'json' };
 
 /**
  * @import { OptionValue } from './constraintExpressions.mjs'
- * @import { Location, Warning } from './utils.mjs'
+ * @import { Location, FileLocation, Warning } from './utils.mjs'
  */
 
 /** @type {schemasafe.Validate} */
@@ -164,6 +164,7 @@ class ConfigReader {
                 /**@type {OptionValue}*/
                 const value = item.value.toJSON();
                 profile.optionValues.set(key.value, {
+                    type: 'own',
                     value: value,
                     location: [configPath, item.value.range[0], lineCounter],
                 });
@@ -278,7 +279,9 @@ class ConfigReader {
                     continue;
                 }
                 profile.optionValues.set(optionName, {
-                    ...optionValue,
+                    type: 'inherited',
+                    location: [configPath, entry.range[0], lineCounter],
+                    value: optionValue.value,
                     extendedFrom: {
                         profileName: otherProfileName,
                         configFile: otherPath,
@@ -320,23 +323,40 @@ class ConfigReader {
     }
 }
 
+/** @typedef {{ profileName: string, configFile: string}} ProfileUri */
 /**
- * @typedef {object} ParsedOptionValue
+ * @typedef {object} InheritedParsedOptionValue
+ * @property {"inherited"} type
  * @property {OptionValue} value
- * @property {Location=} location
- * @property {{ profileName: string, configFile: string}=} extendedFrom
+ * @property {Location} location
+ * @property {ProfileUri} extendedFrom
  */
 /**
- * @typedef {ParsedOptionValue & { location: Location }} LocatedParsedOptionValue
+ * @typedef {object} OwnParsedOptionValue
+ * @property {"own"} type
+ * @property {OptionValue} value
+ * @property {Location} location
+ */
+/**
+ * @typedef {object} ResolvedOptionValue
+ * @property {"resolved"} type
+ * @property {OptionValue} value
+ * @property {Location} location
+ */
+/**
+ * @typedef {InheritedParsedOptionValue | OwnParsedOptionValue} ParsedOptionValue
+ */
+/**
+ * @typedef {InheritedParsedOptionValue | OwnParsedOptionValue | ResolvedOptionValue} ParsedOrResolvedOptionValue
  */
 /**
  * @typedef {object} Profile
- * @property {Map<string, ParsedOptionValue>} optionValues
+ * @property {Map<string, ParsedOrResolvedOptionValue>} optionValues
  * @property {boolean} mixin
  */
 /**
  * @typedef {object} ProfileWithOptLocs
- * @property {Map<string, LocatedParsedOptionValue>} optionValues
+ * @property {Map<string, ParsedOptionValue>} optionValues
  * @property {boolean} mixin
  */
 

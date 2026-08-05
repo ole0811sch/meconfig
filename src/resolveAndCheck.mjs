@@ -22,124 +22,284 @@ import { isDeepStrictEqual, inspect } from 'util';
  * @import {
  *      Profile,
  *      ParsedOptionValue,
- ProfileWithOptLocs,
- LocatedParsedOptionValue
+ *      ProfileWithOptLocs,
+ *      ParsedOrResolvedOptionValue,
+ *      ProfileUri
  * } from './configReading.mjs'
  * @import { Location, Warning } from './utils.mjs'
  */
 
 /**
- * @typedef {{
- *  missing: void,
- *  incompType: { received: OptionType | "undefined", expected: OptionType[] },
- *  unknownOpt: undefined,
- *  brokenConstraint: { missingVar: NodeIdent, reqLc: LineCounter, offset:
- *  number  },
- *  unfulfilledConstraint: { relevantVars: Set<string>, relevantVarValues:
- *  Map<string, OptionValue>, profile: Profile, requireNode:
- *  Scalar<string> }
- * }} ResolveErrorTypeToData
+ * @typedef { typeof ResolverErrorMissing
+ * | typeof ResolverErrorIncompType
+ * | typeof ResolverErrorUnknownOpt
+ * | typeof ResolverErrorBrokenConstraint
+ * | typeof ResolverErrorUnfulfilledConstraint
+ * } ResolverErrorCtor
  */
-/** @typedef {keyof ResolveErrorTypeToData} ResolverErrorType */
-/**
- * @template {ResolverErrorType} [TType=ResolverErrorType]
- */
-class ResolverError extends Error {
+
+export class ResolverError extends Error {
     /**
-     * @param {Location | [filename: string]} location
+     * @param {Location} location
      * @param {string} profileName
      * @param {string} optionName
-     * @param {TType} type
-     * @param {ResolveErrorTypeToData[TType]} data
-     * @param {ParsedOptionValue['extendedFrom']} extendedFrom
+     * @protected
      */
-    constructor(location, profileName, optionName, type, data, extendedFrom) {
+    constructor(location, profileName, optionName) {
         super();
         this.location = location;
         this.profileName = profileName;
         this.optionName = optionName;
-        this.type = type;
-        this.data = data;
-        this.extendedFrom = extendedFrom;
-    }
-    /**
-     * @template {ResolverErrorType} TType2
-     * @param {TType2} typ
-     * @return {this is ResolverError<TType2>}
-     */
-    hasType(typ) {
-        return /**@satisfies {string}*/ (this.type) === typ;
     }
 
     /**
-     * @param {ResolverError} err
-     * @param {string} configPath
-     * @param {string} configModelPath
-     * @param {LineCounter} modelLc
-     * @returns {ValueError<ResolverErrorType>}
+     * @returns {ValueError<ResolverErrorCtor>}
      */
-    static toError(err, configPath, configModelPath, modelLc) {
-        const location = err.location;
-        const optionName = err.optionName;
-        const profileName = err.profileName;
-        if (err.hasType('missing')) {
-            return new ValueError(
-                makeLocatedMsg(
-                    `Profile ${profileName}: Missing value for option ${optionName}`,
-                    location
-                ),
-                err.type
-            );
-        }
-        if (err.hasType('incompType')) {
-            return new ValueError(
-                makeLocatedMsg(
-                    `Profile ${profileName}: Invalid type for ${
-                        optionName
-                    }: Expected ${err.data.expected.join(' | ')}, received ${
-                        err.data.received
-                    }`,
-                    location
-                ),
-                err.type
-            );
-        } else if (err.hasType('unknownOpt')) {
-            return new ValueError(
-                makeLocatedMsg(
-                    `Profile ${profileName}: Unknown option ${optionName}`,
-                    location
-                ),
-                err.type
-            );
-        } else if (err.hasType('brokenConstraint')) {
-            const { line, col } = err.data.reqLc.linePos(err.data.offset);
-            return new ValueError(
-                makeLocatedMsg(
-                    `While evaluating profile ${profileName} on ${beautifyPath(
-                        configPath
-                    )}: Error at ${line + 1}:${col + 1} of requirement on ${
-                        optionName
-                    }, option ${err.data.missingVar.name} is not defined`,
-                    location
-                ),
-                err.type
-            );
-        } else if (err.hasType('unfulfilledConstraint')) {
-            const otherOptions = relevantVarsHint(
-                err.data.relevantVars,
-                err.data.profile.optionValues
-            );
-            return new ValueError(
-                makeLocatedMsg(
-                    `Profile ${profileName}: Constraint on ${optionName} is not fulfilled${otherOptions}
-  ${indent(constraintHint(err.data.requireNode, modelLc, configModelPath, 'option', optionName), 2)}`,
-                    location
-                ),
-                err.type
-            );
-        } else {
-            return fail();
-        }
+    toError() {
+        return fail();
+    }
+
+    /**
+     * @param {ResolverError} supr
+     */
+    isExtendedFrom(supr) {
+        void supr;
+        return false;
+    }
+}
+
+export class ResolverErrorMissing extends ResolverError {
+    /**
+     * @param {Location} location
+     * @param {string} profileName
+     * @param {string} optionName
+     */
+    constructor(location, profileName, optionName) {
+        super(location, profileName, optionName);
+    }
+
+    /** @override */
+    toError() {
+        return new ValueError(
+            makeLocatedMsg(
+                `Profile ${this.profileName}: Missing value for option ${this.optionName}`,
+                this.location
+            ),
+            ResolverErrorMissing
+        );
+    }
+    /**
+     * @override
+     * @param {ResolverError} supr
+     */
+    isExtendedFrom(supr) {
+        void supr;
+        return false;
+    }
+}
+
+export class ResolverErrorWithOption extends ResolverError {
+    /**
+     * @param {string} profileName
+     * @param {string} optionName
+     * @param {ParsedOrResolvedOptionValue} optVal
+     */
+    constructor(profileName, optionName, optVal) {
+        super(optVal.location, profileName, optionName);
+        this.optVal = optVal;
+    }
+
+    /**
+     * @override
+     * @param {ResolverError} supr
+     * @returns {boolean}
+     */
+    isExtendedFrom(supr) {
+        return (
+            supr !== this &&
+            supr.constructor === this.constructor &&
+            supr instanceof ResolverErrorWithOption && // for type inference
+            this.optVal.type === 'inherited' &&
+            this.optVal.extendedFrom.configFile === supr.optVal.location[0] &&
+            this.optVal.extendedFrom.profileName === supr.profileName &&
+            this.optionName === supr.optionName
+        );
+    }
+}
+
+export class ResolverErrorIncompType extends ResolverErrorWithOption {
+    /**
+     * @param {string} profileName
+     * @param {string} optionName
+     * @param {ParsedOrResolvedOptionValue} optVal
+     * @param {OptionType | "undefined"} received
+     * @param {OptionType[]} expected
+     */
+    constructor(profileName, optionName, optVal, received, expected) {
+        super(profileName, optionName, optVal);
+        this.received = received;
+        this.expected = expected;
+    }
+
+    /** @override */
+    toError() {
+        return new ValueError(
+            makeLocatedMsg(
+                `Profile ${this.profileName}: Invalid type for ${
+                    this.optionName
+                }: Expected ${this.expected.join(' | ')}, received ${
+                    this.received
+                }`,
+                this.location
+            ),
+            ResolverErrorIncompType
+        );
+    }
+    /**
+     * @override
+     * @param {ResolverError} supr
+     * @returns {boolean}
+     */
+    isExtendedFrom(supr) {
+        return (
+            super.isExtendedFrom(supr) &&
+            supr instanceof ResolverErrorIncompType &&
+            supr.received === this.received
+        );
+    }
+}
+
+export class ResolverErrorUnknownOpt extends ResolverErrorWithOption {
+    /**
+     * @param {string} profileName
+     * @param {string} optionName
+     * @param {ParsedOrResolvedOptionValue} optVal
+     */
+    constructor(profileName, optionName, optVal) {
+        super(profileName, optionName, optVal);
+    }
+
+    /** @override */
+    toError() {
+        return new ValueError(
+            makeLocatedMsg(
+                `Profile ${this.profileName}: Unknown option ${this.optionName}`,
+                this.location
+            ),
+            ResolverErrorUnknownOpt
+        );
+    }
+}
+
+export class ResolverErrorBrokenConstraint extends ResolverErrorWithOption {
+    /**
+     * @param {string} profileName
+     * @param {string} optionName
+     * @param {ParsedOrResolvedOptionValue} optVal
+     * @param {NodeIdent} missingVar
+     * @param {LineCounter} reqLc
+     * @param {number} reqErrOffset
+     */
+    constructor(
+        profileName,
+        optionName,
+        optVal,
+        missingVar,
+        reqLc,
+        reqErrOffset
+    ) {
+        super(profileName, optionName, optVal);
+        this.missingVar = missingVar;
+        this.reqLc = reqLc;
+        this.reqErrOffset = reqErrOffset;
+    }
+
+    /** @override */
+    toError() {
+        const { line, col } = this.reqLc.linePos(this.reqErrOffset);
+        return new ValueError(
+            makeLocatedMsg(
+                `Profile ${this.profileName}: Error at ${line + 1}:${col + 1} of requirement on ${
+                    this.optionName
+                }, option ${this.missingVar.name} is not defined`,
+                this.location
+            ),
+            ResolverErrorBrokenConstraint
+        );
+    }
+    /**
+     * @override
+     * @param {ResolverError} supr
+     * @returns {boolean}
+     */
+    isExtendedFrom(supr) {
+        return (
+            super.isExtendedFrom(supr) &&
+            supr instanceof ResolverErrorBrokenConstraint &&
+            supr.missingVar.name === this.missingVar.name
+        );
+    }
+}
+
+export class ResolverErrorUnfulfilledConstraint extends ResolverErrorWithOption {
+    /**
+     * @param {string} profileName
+     * @param {string} optionName
+     * @param {ParsedOrResolvedOptionValue} optVal
+     * @param {Set<string>} relevantVars
+     * @param {Map<string, OptionValue>} relevantVarValues
+     * @param {Profile} profile
+     * @param {Scalar<string>} requireNode
+     * @param {LineCounter} modelLc
+     * @param {string} configModelPath
+     */
+    constructor(
+        profileName,
+        optionName,
+        optVal,
+        relevantVars,
+        relevantVarValues,
+        profile,
+        requireNode,
+        modelLc,
+        configModelPath
+    ) {
+        super(profileName, optionName, optVal);
+        this.relevantVars = relevantVars;
+        this.relevantVarValues = relevantVarValues;
+        this.profile = profile;
+        this.requireNode = requireNode;
+        this.modelLc = modelLc;
+        this.configModelPath = configModelPath;
+    }
+
+    /** @override */
+    toError() {
+        const otherOptions = relevantVarsHint(
+            this.relevantVars,
+            this.profile.optionValues
+        );
+        return new ValueError(
+            makeLocatedMsg(
+                `Profile ${this.profileName}: Constraint on ${this.optionName} is not fulfilled${otherOptions}
+  ${indent(constraintHint(this.requireNode, this.modelLc, this.configModelPath, 'option', this.optionName), 2)}`,
+                this.location
+            ),
+            ResolverErrorUnfulfilledConstraint
+        );
+    }
+
+    /**
+     * @override
+     * @param {ResolverError} supr
+     * @returns {boolean}
+     */
+    isExtendedFrom(supr) {
+        return (
+            super.isExtendedFrom(supr) &&
+            supr instanceof ResolverErrorUnfulfilledConstraint &&
+            isDeepStrictEqual(supr.relevantVarValues, this.relevantVarValues)
+        );
     }
 }
 
@@ -151,7 +311,7 @@ class ResolverError extends Error {
  * @param {string} configPath
  * @param {string} configModelPath
  * @param {string[] | undefined} profileSelection
- * @returns {Result<[name: string, offset: number, Profile][], ValueError<ResolverErrorType>[]>}
+ * @returns {Result<[name: string, offset: number, Profile][], ValueError<Function>[]>}
  */
 export function resolveAndCheckProfiles(
     profiles,
@@ -193,14 +353,11 @@ export function resolveAndCheckProfiles(
         if (surplusOptions.size) {
             errs.push(
                 ...[...surplusOptions].map(
-                    ([optionName, { location, extendedFrom }]) =>
-                        new ResolverError(
-                            location,
+                    ([optionName, pOptVal]) =>
+                        new ResolverErrorUnknownOpt(
                             profileName,
                             optionName,
-                            'unknownOpt',
-                            undefined,
-                            extendedFrom
+                            pOptVal
                         )
                 )
             );
@@ -225,58 +382,17 @@ export function resolveAndCheckProfiles(
             errs
         );
     }
-    /** @type {ValueError<ResolverErrorType>[]} */
+    /** @type {ValueError<ResolverErrorCtor>[]} */
     const retErrs = [];
     // Filter out errors like the following
     // development: { options: { OPTION1: 1 } }
     // test: { extends: [development] }
     // If there's an error on OPTION1 in development, there's probably one of
     // OPTION1 in test too, but that's just noise to the user.
-    /**
-     * @template {ResolverErrorType} T1
-     * @param {ResolverError<T1>} child
-     * @param {ResolverError} parent
-     * @returns {parent is ResolverError<T1>}
-     */
-    const firstFilter = (child, parent) =>
-        parent.hasType(child.type) && // has same type
-        child.extendedFrom?.configFile === parent.location[0] && // is extended from err2's option
-        parent.profileName === child.extendedFrom?.profileName &&
-        parent.optionName === child.optionName;
     for (const err of errs) {
-        let doPush = false;
-        if (err.hasType('missing')) {
-            doPush = !errs.some((other) => firstFilter(err, other));
-        } else if (err.hasType('incompType')) {
-            doPush = !errs.some(
-                (other) =>
-                    firstFilter(err, other) &&
-                    err.data.received === other.data.received
-            );
-        } else if (err.hasType('unknownOpt')) {
-            doPush = !errs.some((other) => firstFilter(err, other));
-        } else if (err.hasType('brokenConstraint')) {
-            doPush = !errs.some(
-                (other) =>
-                    firstFilter(err, other) &&
-                    err.data.missingVar.name === other.data.missingVar.name
-            );
-        } else if (err.hasType('unfulfilledConstraint')) {
-            doPush = !errs.some(
-                (other) =>
-                    firstFilter(err, other) &&
-                    isDeepStrictEqual(
-                        err.data.relevantVarValues,
-                        other.data.relevantVarValues
-                    )
-            );
-        } else {
-            fail();
-        }
+        let doPush = !errs.some((other) => err.isExtendedFrom(other));
         if (doPush) {
-            retErrs.push(
-                ResolverError.toError(err, configPath, configModelPath, modelLc)
-            );
+            retErrs.push(err.toError());
         }
     }
 
@@ -295,7 +411,7 @@ export function resolveAndCheckProfiles(
  * @param {number} param0.profileOffset
  * @param {string} param0.configPath
  * @param {LineCounter} param0.configLc
- * @param {Map<string, LocatedParsedOptionValue>} param0.surplusOptions
+ * @param {Map<string, ParsedOptionValue>} param0.surplusOptions
  * @param {ResolverError[]} param0.errs
  * @returns {Result<void, ResolverError>}
  */
@@ -311,24 +427,23 @@ function resolveOptions({
     errs,
 }) {
     for (const [optionName, option] of model.options.entries()) {
-        /** @type {ParsedOptionValue=} */
+        /** @type {ParsedOrResolvedOptionValue=} */
         let value = profileWithLocs.optionValues.get(optionName);
         if (!value) {
-            value = { value: option.dfault };
+            /** @type {Location} */
+            const location = [configPath, profileOffset, configLc];
+            value = { type: 'resolved', value: option.dfault, location };
             if (option.dfault !== undefined) {
                 profileToPopulate.optionValues.set(optionName, value);
             } else if (option.optional) {
-                value = { value: undefined };
+                value = { type: 'resolved', value: undefined, location };
                 profileToPopulate.optionValues.set(optionName, value);
             } else {
                 errs.push(
-                    new ResolverError(
+                    new ResolverErrorMissing(
                         [configPath, profileOffset, configLc],
                         profileName,
-                        optionName,
-                        'missing',
-                        undefined,
-                        undefined
+                        optionName
                     )
                 );
             }
@@ -339,13 +454,12 @@ function resolveOptions({
             if (!checkType(option.types, optionValue)) {
                 const actualType = getValueType(optionValue);
                 errs.push(
-                    new ResolverError(
-                        value.location,
+                    new ResolverErrorIncompType(
                         profileName,
                         optionName,
-                        'incompType',
-                        { received: actualType, expected: option.types },
-                        value.extendedFrom
+                        value,
+                        actualType,
+                        option.types
                     )
                 );
             }
@@ -389,17 +503,13 @@ function checkOptionConstraints(
         );
         if (evalRes.err) {
             errs.push(
-                new ResolverError(
-                    [configModelPath, option.requireNode.range[0], modelLc],
+                new ResolverErrorBrokenConstraint(
                     profileName,
                     optionName,
-                    'brokenConstraint',
-                    {
-                        missingVar: evalRes.val,
-                        offset: evalRes.val.offset,
-                        reqLc: option.reqLc,
-                    },
-                    value.extendedFrom
+                    value,
+                    evalRes.val,
+                    option.reqLc,
+                    evalRes.val.offset
                 )
             );
             continue;
@@ -410,23 +520,21 @@ function checkOptionConstraints(
         assert(option.requireNode !== undefined);
         assert(option.requireNode.range);
         errs.push(
-            new ResolverError(
-                value.location ?? [configPath],
+            new ResolverErrorUnfulfilledConstraint(
                 profileName,
                 optionName,
-                'unfulfilledConstraint',
-                {
-                    relevantVars: evalRes.val.relevantIdents,
-                    profile: profileToPopulate,
-                    requireNode: option.requireNode,
-                    relevantVarValues: new Map(
-                        [...evalRes.val.relevantIdents].map((name) => [
-                            name,
-                            profileToPopulate.optionValues.get(name)?.value,
-                        ])
-                    ),
-                },
-                value.extendedFrom
+                value,
+                evalRes.val.relevantIdents,
+                new Map(
+                    [...evalRes.val.relevantIdents].map((name) => [
+                        name,
+                        profileToPopulate.optionValues.get(name)?.value,
+                    ])
+                ),
+                profileToPopulate,
+                option.requireNode,
+                modelLc,
+                configModelPath
             )
         );
     }
