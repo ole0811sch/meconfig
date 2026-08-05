@@ -1,5 +1,5 @@
 import assert from 'assert/strict';
-import { styleText } from 'util';
+import * as util from 'util';
 import { Err, Ok, OkImpl } from './ts-results.cjs';
 import process from 'process';
 
@@ -23,6 +23,15 @@ import { arrayWrap } from './utils.mjs';
  * @import { ProfileWithOptLocs, Profile } from './configReading.mjs'
  * @import { FilesMap, PreFilesMap } from './fileGeneration.mjs'
  */
+
+const styleText =
+    util.styleText ??
+    /**
+     * @param {unknown} _1
+     * @param {string} text
+     * @param {unknown=} _2
+     */
+    ((_1, text, _2) => text);
 
 /**
  * @param {Partial<Options>} options
