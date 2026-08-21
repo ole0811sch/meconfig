@@ -40,6 +40,20 @@ import { inspect } from 'util';
  * @returns {Promise<Result<void, Error>>}
  */
 export async function writeFiles(files, outDir, prefix, targets) {
+    /** @type {Result<void, Error>} */
+    const mkdirRes = await new Promise((res) =>
+        fs.mkdir(outDir, { mode: '755', recursive: true }, (err) =>
+            err ? res(Err(err)) : res(Ok(undefined))
+        )
+    );
+    if (mkdirRes.err) {
+        return Err(
+            Error(
+                `Could not create directory ${outDir}: ${mkdirRes.val.message}`,
+                { cause: mkdirRes.val }
+            )
+        );
+    }
     for (const [profileName, filesMap] of files.entries()) {
         for (const [targetName, fileContent] of filesMap.entries()) {
             const target = targets.get(targetName) ?? fail();
