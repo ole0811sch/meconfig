@@ -2,6 +2,7 @@ import assert, { fail } from 'assert/strict';
 import path from 'path';
 import * as results from './ts-results.cjs';
 import { Err, Ok } from './ts-results.cjs';
+import * as util from 'node:util';
 
 /**
  * @import { LineCounter } from 'yaml'
@@ -37,9 +38,11 @@ export function indent(str, by, first) {
 
 /**
  * @param {string} otherPath
+ * @param {{ dontUseRelativeIndicator?: boolean }=} opts
+ *  useRelativeIndicator: Whether to start relative paths with ./ (or .\)
  * @returns {string}
  */
-export function beautifyPath(otherPath) {
+export function beautifyPath(otherPath, opts) {
     let formatted;
     otherPath = path.normalize(otherPath);
     if (
@@ -51,8 +54,19 @@ export function beautifyPath(otherPath) {
     } else {
         formatted = otherPath;
     }
-    if (!path.isAbsolute(formatted) && formatted[0] !== '.') {
-        formatted = '.' + path.sep + formatted;
+    if (!path.isAbsolute(formatted)) {
+        if (formatted[0] === '.') {
+            if (
+                opts?.dontUseRelativeIndicator &&
+                formatted.startsWith('.' + path.sep)
+            ) {
+                formatted = formatted.slice(1 + path.sep.length);
+            }
+        } else {
+            if (!opts?.dontUseRelativeIndicator) {
+                formatted = '.' + path.sep + formatted;
+            }
+        }
     }
     return formatted;
 }
@@ -444,3 +458,12 @@ export function arrayUnwrap(v) {
     const v2 = /**@type {T | T[]}*/ (v);
     return Array.isArray(v2) ? (v2.length ? v2[0] : fail()) : v2;
 }
+
+export const styleText =
+    util.styleText ??
+    /**
+     * @param {unknown} _1
+     * @param {string} text
+     * @param {unknown=} _2
+     */
+    ((_1, text, _2) => text);

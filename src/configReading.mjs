@@ -323,8 +323,12 @@ class ConfigReader {
     }
 }
 
-/** @typedef {{ profileName: string, configFile: string}} ProfileUri */
 /**
+ * configFile is the absolute normalized path
+ * @typedef {{ profileName: string, configFile: string}} ProfileUri
+ */
+/**
+ * Was inherited from a profile it extends
  * @typedef {object} InheritedParsedOptionValue
  * @property {"inherited"} type
  * @property {OptionValue} value
@@ -332,12 +336,14 @@ class ConfigReader {
  * @property {ProfileUri} extendedFrom
  */
 /**
+ * Is defined on this profile
  * @typedef {object} OwnParsedOptionValue
  * @property {"own"} type
  * @property {OptionValue} value
  * @property {Location} location
  */
 /**
+ * Is default value/undefined
  * @typedef {object} ResolvedOptionValue
  * @property {"resolved"} type
  * @property {OptionValue} value
