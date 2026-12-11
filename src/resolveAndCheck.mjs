@@ -327,48 +327,48 @@ export function resolveAndCheckProfiles(
     /** @type {ResolverError[]} */
     const errs = [];
     for (const [profileName, profileOffset, profileWithLocs] of profiles) {
-        const initialErrsLength = errs.length;
         /** @type {Profile} */
         const profileToPopulate = {
             optionValues: new Map(profileWithLocs.optionValues.entries()),
             mixin: profileWithLocs.mixin,
+            trueMixin:
+                profileWithLocs.mixin &&
+                !profileSelection?.includes(profileName),
         };
         locatedProfiles.push([profileName, profileOffset, profileToPopulate]);
-        const surplusOptions = new Map(profileWithLocs.optionValues.entries());
-        // set defaults (and undefined for ommitted optional options)
-        const resolveRes = resolveOptions({
-            configLc,
-            configPath,
+        let success = findUndeclaredOptions({
             errs,
             model,
             profileName,
-            profileOffset,
-            profileToPopulate,
             profileWithLocs,
-            surplusOptions,
         });
-        if (resolveRes.err) {
-            errs.push(resolveRes.val);
+        // check types of defined options
+        success =
+            checkOptionTypes({
+                errs,
+                model,
+                profileName,
+                profileWithLocs,
+            }) && success;
+        if (profileToPopulate.trueMixin) {
+            // don't resolve and check constraints on mixins that weren't
+            // explicitly specified
+            continue;
         }
-        if (surplusOptions.size) {
-            errs.push(
-                ...[...surplusOptions].map(
-                    ([optionName, pOptVal]) =>
-                        new ResolverErrorUnknownOpt(
-                            profileName,
-                            optionName,
-                            pOptVal
-                        )
-                )
-            );
-        }
-        if (
-            errs.length > initialErrsLength ||
-            (profileToPopulate.mixin &&
-                !profileSelection?.includes(profileName))
-        ) {
-            // don't check constraints when there are other errors already nor
-            // check constraints on mixins that weren't explicitly specified
+        // set defaults (and undefined for ommitted optional options)
+        success =
+            resolveOptions({
+                configLc,
+                configPath,
+                errs,
+                model,
+                profileName,
+                profileOffset,
+                profileToPopulate,
+                profileWithLocs,
+            }) && success;
+        if (!success) {
+            // don't check constraints if has errors
             continue;
         }
         // check constraints
@@ -400,9 +400,8 @@ export function resolveAndCheckProfiles(
 }
 
 /**
- * Populates profileToPopulate with defaults and undefined for missing but
- * optional options. Also checks types for defined options (defaults are already
- * check in readModel).
+ * Populates it with defaults and undefined for missing but optional options.
+ * Reports errors for missing, non-optional options.
  * @param {Object} param0
  * @param {Model} param0.model
  * @param {ProfileWithOptLocs} param0.profileWithLocs
@@ -411,9 +410,8 @@ export function resolveAndCheckProfiles(
  * @param {number} param0.profileOffset
  * @param {string} param0.configPath
  * @param {LineCounter} param0.configLc
- * @param {Map<string, ParsedOptionValue>} param0.surplusOptions
  * @param {ResolverError[]} param0.errs
- * @returns {Result<void, ResolverError>}
+ * @returns {boolean} false if there were errors
  */
 function resolveOptions({
     model,
@@ -423,49 +421,102 @@ function resolveOptions({
     profileOffset,
     configPath,
     configLc,
-    surplusOptions,
     errs,
 }) {
+    let success = true;
+    for (const [optionName, option] of model.options.entries()) {
+        /** @type {ParsedOrResolvedOptionValue=} */
+        let value = profileWithLocs.optionValues.get(optionName);
+        if (value) {
+            continue;
+        }
+
+        /** @type {Location} */
+        const location = [configPath, profileOffset, configLc];
+        value = { type: 'resolved', value: option.dfault, location };
+        if (option.dfault !== undefined) {
+            profileToPopulate.optionValues.set(optionName, value);
+        } else if (option.optional) {
+            value = { type: 'resolved', value: undefined, location };
+            profileToPopulate.optionValues.set(optionName, value);
+        } else {
+            errs.push(
+                new ResolverErrorMissing(
+                    [configPath, profileOffset, configLc],
+                    profileName,
+                    optionName
+                )
+            );
+            success = false;
+        }
+    }
+    return success;
+}
+
+/**
+ * Adds errors for each undeclared option defined by profileWithLocs.
+ * @param {Object} param0
+ * @param {Model} param0.model
+ * @param {ProfileWithOptLocs} param0.profileWithLocs
+ * @param {string} param0.profileName
+ * @param {ResolverError[]} param0.errs
+ * @returns {boolean} false if there were errors
+ */
+function findUndeclaredOptions({ model, profileWithLocs, profileName, errs }) {
+    const surplusOptions = new Map(profileWithLocs.optionValues.entries());
+    for (const [optionName, option] of model.options.entries()) {
+        surplusOptions.delete(optionName);
+    }
+    if (surplusOptions.size) {
+        errs.push(
+            ...[...surplusOptions].map(
+                ([optionName, pOptVal]) =>
+                    new ResolverErrorUnknownOpt(
+                        profileName,
+                        optionName,
+                        pOptVal
+                    )
+            )
+        );
+        return false;
+    }
+    return true;
+}
+
+/**
+ * Checks types for defined options.
+ * @param {Object} param0
+ * @param {Model} param0.model
+ * @param {ProfileWithOptLocs} param0.profileWithLocs
+ * @param {string} param0.profileName
+ * @param {ResolverError[]} param0.errs
+ * @returns {boolean} false if has error
+ */
+function checkOptionTypes({ model, profileWithLocs, profileName, errs }) {
+    let success = true;
     for (const [optionName, option] of model.options.entries()) {
         /** @type {ParsedOrResolvedOptionValue=} */
         let value = profileWithLocs.optionValues.get(optionName);
         if (!value) {
-            /** @type {Location} */
-            const location = [configPath, profileOffset, configLc];
-            value = { type: 'resolved', value: option.dfault, location };
-            if (option.dfault !== undefined) {
-                profileToPopulate.optionValues.set(optionName, value);
-            } else if (option.optional) {
-                value = { type: 'resolved', value: undefined, location };
-                profileToPopulate.optionValues.set(optionName, value);
-            } else {
-                errs.push(
-                    new ResolverErrorMissing(
-                        [configPath, profileOffset, configLc],
-                        profileName,
-                        optionName
-                    )
-                );
-            }
-        } else {
-            assert(value.location);
-            surplusOptions.delete(optionName);
-            const optionValue = value.value;
-            if (!checkType(option.types, optionValue)) {
-                const actualType = getValueType(optionValue);
-                errs.push(
-                    new ResolverErrorIncompType(
-                        profileName,
-                        optionName,
-                        value,
-                        actualType,
-                        option.types
-                    )
-                );
-            }
+            continue;
+        }
+        assert(value.location);
+        const optionValue = value.value;
+        if (!checkType(option.types, optionValue)) {
+            success = false;
+            const actualType = getValueType(optionValue);
+            errs.push(
+                new ResolverErrorIncompType(
+                    profileName,
+                    optionName,
+                    value,
+                    actualType,
+                    option.types
+                )
+            );
         }
     }
-    return OkImpl.EMPTY;
+    return success;
 }
 
 /**

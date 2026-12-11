@@ -106,8 +106,9 @@ However, if you have a set of options you want to overwrite in multiple
 profiles, it is convenient to bundle them in their own profile and have the
 other profiles extend it. Specifying `mixin: true` on a profile ensures:
 
-  - No files for this profile are emitted.
+  - No error is emitted for options missing on the profile.
   - The `requires` constraints are not evaluated for this profile.
+  - No files for this profile are emitted (unless specified via CLI).
   - No warning is emitted if this profile isn't declared in the model.
 
 ```yaml

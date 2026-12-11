@@ -353,6 +353,8 @@ class ConfigReader {
  * @typedef {object} Profile
  * @property {Map<string, ParsedOrResolvedOptionValue>} optionValues
  * @property {boolean} mixin
+ * @property {boolean} trueMixin Whether the profile is a mixin and not a
+ * profile that will be output
  */
 /**
  * @typedef {object} ProfileWithOptLocs

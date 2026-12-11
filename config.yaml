@@ -8,6 +8,7 @@ profiles:
     extends: [mixin]
     options:
       BAR: {}
+      FOOBAR: ""
   baz:
     extends: [quux]
 

@@ -9,6 +9,8 @@ options:
       warn: 0.8
     targets: [tar, pitch]
     pgType: json
+  FOOBAR:
+    type: string
 profiles:
   baz:
     restrictTargetsTo: [tar]

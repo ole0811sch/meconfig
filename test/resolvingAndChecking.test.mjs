@@ -5,6 +5,7 @@ import { untilResolveAndCheck } from '../src/main.mjs';
 import {
     ResolverErrorBrokenConstraint,
     ResolverErrorIncompType,
+    ResolverErrorMissing,
     ResolverErrorUnfulfilledConstraint,
 } from '../src/resolveAndCheck.mjs';
 
@@ -15,7 +16,8 @@ assert(assert.partialDeepStrictEqual);
  */
 
 suite('resolving and checking', () => {
-    const modelStr = `\
+    /** @param {boolean} withP4 */
+    const modelStrTempl = (withP4) => `\
 options:
   P1:
     type: number
@@ -25,12 +27,21 @@ options:
   P3:
     default: 1
     require: ~ == 1 && P1 == P1
+${
+    withP4
+        ? `\
+  P4:
+    type: string`
+        : ''
+}
 profiles:
   p1:
   p2:
     require: ~ => p1
 targets: {}
 `;
+    const modelStr = modelStrTempl(false);
+    const modelStrWP4 = modelStrTempl(true);
     /** @type {Warning[]} */
     const warnings = [];
     beforeEach(() => {
@@ -216,6 +227,72 @@ targets: {}
             assert(err instanceof ValueError);
             assert.equal(err.value, ResolverErrorUnfulfilledConstraint);
         }
+    });
+
+    test("Missing options don't lead to error in true mixin", async () => {
+        const resolved = await untilResolveAndCheck(
+            {
+                configPath: '<data>',
+                configContent: JSON.stringify({
+                    profiles: {
+                        mixin: {
+                            mixin: true,
+                            options: { P3: 2 },
+                        },
+                        p1: { options: { P4: '' } },
+                    },
+                }),
+                modelPath: '<data>',
+                modelContent: modelStrWP4,
+                profiles: undefined,
+            },
+            warnings
+        );
+        assert(resolved.ok);
+    });
+
+    test('Missing options do lead to error in non-mixin', async () => {
+        const resolved = await untilResolveAndCheck(
+            {
+                configPath: '<data>',
+                configContent: JSON.stringify({
+                    profiles: {
+                        p1: {},
+                    },
+                }),
+                modelPath: '<data>',
+                modelContent: modelStrWP4,
+                profiles: undefined,
+            },
+            warnings
+        );
+        assert(resolved.err);
+        const err =
+            resolved.val instanceof Error ? resolved.val : resolved.val[0];
+        assert(err instanceof ValueError);
+        assert.equal(err.value, ResolverErrorMissing);
+    });
+
+    test('Missing options do lead to error in non-true mixin', async () => {
+        const resolved = await untilResolveAndCheck(
+            {
+                configPath: '<data>',
+                configContent: JSON.stringify({
+                    profiles: {
+                        mixin: {},
+                    },
+                }),
+                modelPath: '<data>',
+                modelContent: modelStrWP4,
+                profiles: ['mixin'],
+            },
+            warnings
+        );
+        assert(resolved.err);
+        const err =
+            resolved.val instanceof Error ? resolved.val : resolved.val[0];
+        assert(err instanceof ValueError);
+        assert.equal(err.value, ResolverErrorMissing);
     });
 
     test('Broken constraints are reported', async () => {
